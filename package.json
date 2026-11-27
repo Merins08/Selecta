@@ -1,0 +1,74 @@
+{
+  "name": "selecta",
+  "version": "1.0.0",
+  "description": "Selecta: selezione fotografica offline per il cliente e smistamento automatico di file RAW/JPG",
+  "main": "src/main/main.js",
+  "author": "Selecta",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack:dir": "electron-builder --dir"
+  },
+  "dependencies": {
+    "exiftool-vendored": "^30.0.0",
+    "sharp": "^0.34.3"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "it.selecta.app",
+    "productName": "Selecta",
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/sharp/**",
+      "**/node_modules/@img/**",
+      "**/node_modules/exiftool-vendored*/**"
+    ],
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.photography"
+    },
+    "dmg": {
+      "title": "Selecta ${version}"
+    }
+  },
+  "allowScripts": {
+    "electron@37.10.3": true,
+    "sharp@0.34.5": true,
+    "electron-winstaller@5.4.0": true
+  }
+}

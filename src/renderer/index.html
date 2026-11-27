@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Selecta v1.0 — Diagnostic Boot</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Selecta v1.0 — Diagnostic Boot</h1>
+    <p class="subtitle">Verifica della comunicazione IPC e dei moduli nativi (sharp, exiftool-vendored).</p>
+    <button id="btn-test" type="button">Verifica Backend &amp; Moduli Nativi</button>
+    <pre id="output" aria-live="polite">In attesa di verifica…</pre>
+  </main>
+  <script src="app.js" defer></script>
+</body>
+</html>

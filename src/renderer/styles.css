@@ -76,6 +76,15 @@ button:hover:not(:disabled) {
   background: #2563eb;
 }
 
+button.secondary {
+  background: #2b3038;
+  color: #dbe1e8;
+}
+
+button.secondary:hover:not(:disabled) {
+  background: #363c46;
+}
+
 button:focus-visible,
 .dropzone:focus-visible {
   outline: 2px solid #93c5fd;
@@ -284,6 +293,41 @@ tbody td.mono {
 th.num,
 td.num {
   text-align: right;
+}
+
+.previews {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+
+.previews[hidden] {
+  display: none;
+}
+
+.previews figure {
+  margin: 0;
+  padding: 10px;
+  background: #121417;
+  border: 1px solid #2a2e35;
+  border-radius: 8px;
+}
+
+.previews img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 4px;
+}
+
+.previews figcaption {
+  margin-top: 8px;
+  color: #9aa3ad;
+  font-size: 0.8rem;
+  text-align: center;
 }
 
 pre {

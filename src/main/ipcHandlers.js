@@ -2,16 +2,21 @@
 
 const path = require('node:path');
 const fsp = require('node:fs/promises');
+const { app } = require('electron');
 const sharp = require('sharp');
 const { exiftool } = require('exiftool-vendored');
 const { SafeLogger } = require('./logger');
 const { GrantError } = require('./grantRegistry');
 const { StandardTreeAdapter } = require('./ingestAdapter');
 const { ScanError } = require('./scanner');
+const { PreviewError } = require('./previewResolver');
+const { processShot, ProcessError } = require('./imageProcessor');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
 const MAX_SCAN_SOURCES = 16;
+const MAX_LOGO_BYTES = 10 * 1024 * 1024;
+const TEST_MAX_ATTEMPTS = 25;
 
 const FILE_FILTERS = {
   logo: { name: 'Logo PNG', extensions: ['png'] },
@@ -77,6 +82,19 @@ function assertTrustedSender(event) {
   if (parsed.protocol !== 'file:' || !pathname.endsWith('/renderer/index.html')) {
     throw new IpcError('UNTRUSTED_SENDER');
   }
+}
+
+/** Valida una lista di grantId proveniente dal renderer. */
+function parseGrantList(value) {
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > MAX_SCAN_SOURCES ||
+    !value.every((g) => typeof g === 'string')
+  ) {
+    throw new IpcError('INVALID_PAYLOAD');
+  }
+  return value;
 }
 
 async function runHealthCheck() {
@@ -148,6 +166,83 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         throw new IpcError(err instanceof IpcError ? code : 'INTERNAL_ERROR');
       }
     });
+  }
+
+  /**
+   * Risolve i grant in sorgenti di scansione: solo directory esistenti;
+   * lo stesso percorso autorizzato due volte conta una volta sola.
+   */
+  async function resolveSources(grantIds) {
+    const sources = [];
+    const seenPaths = new Set();
+    const usedSourceIds = new Set();
+    for (const grantId of grantIds) {
+      let absPath;
+      try {
+        absPath = grantRegistry.resolve(grantId);
+      } catch (err) {
+        throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+      }
+      if (seenPaths.has(absPath)) continue;
+
+      let st;
+      try {
+        st = await fsp.stat(absPath);
+      } catch {
+        throw new IpcError('SOURCE_UNREADABLE');
+      }
+      if (!st.isDirectory()) {
+        throw new IpcError('SOURCE_NOT_DIRECTORY');
+      }
+
+      seenPaths.add(absPath);
+      const label = toLabel(absPath);
+      sources.push({ sourceId: uniqueSourceId(label, usedSourceIds), label, rootPath: absPath });
+    }
+    return sources;
+  }
+
+  async function runScan(sources, recursive) {
+    try {
+      return await adapter.resolve(sources, { recursive });
+    } catch (err) {
+      throw new IpcError(err instanceof ScanError ? err.code : 'INTERNAL_ERROR');
+    }
+  }
+
+  /** Legge e valida il logo PNG autorizzato tramite grant. */
+  async function loadLogo(logoGrantId) {
+    let absPath;
+    try {
+      absPath = grantRegistry.resolve(logoGrantId, { kind: 'file' });
+    } catch (err) {
+      throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+    }
+    if (path.extname(absPath).toLowerCase() !== '.png') {
+      throw new IpcError('INVALID_LOGO');
+    }
+
+    let buffer;
+    try {
+      const st = await fsp.stat(absPath);
+      if (!st.isFile() || st.size === 0 || st.size > MAX_LOGO_BYTES) {
+        throw new IpcError('INVALID_LOGO');
+      }
+      buffer = await fsp.readFile(absPath);
+    } catch (err) {
+      throw err instanceof IpcError ? err : new IpcError('INVALID_LOGO');
+    }
+
+    let format = null;
+    try {
+      format = (await sharp(buffer).metadata()).format;
+    } catch {
+      format = null;
+    }
+    if (format !== 'png') {
+      throw new IpcError('INVALID_LOGO');
+    }
+    return buffer;
   }
 
   handle('system:healthCheck', 'SYSTEM_HEALTHCHECK', async () => {
@@ -258,56 +353,17 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
   });
 
   handle('project:scan', 'PROJECT_SCAN', async (payload) => {
-    if (!isPlainObject(payload) || !Array.isArray(payload.sourceGrants)) {
+    if (!isPlainObject(payload)) {
       throw new IpcError('INVALID_PAYLOAD');
     }
-    const grants = payload.sourceGrants;
-    if (
-      grants.length === 0 ||
-      grants.length > MAX_SCAN_SOURCES ||
-      !grants.every((g) => typeof g === 'string')
-    ) {
-      throw new IpcError('INVALID_PAYLOAD');
-    }
+    const grantIds = parseGrantList(payload.sourceGrants);
     if (payload.recursive !== undefined && typeof payload.recursive !== 'boolean') {
       throw new IpcError('INVALID_PAYLOAD');
     }
     const recursive = payload.recursive !== false;
 
-    // Risoluzione dei grant: solo directory esistenti; stesso percorso autorizzato due volte = una sola sorgente.
-    const sources = [];
-    const seenPaths = new Set();
-    const usedSourceIds = new Set();
-    for (const grantId of grants) {
-      let absPath;
-      try {
-        absPath = grantRegistry.resolve(grantId);
-      } catch (err) {
-        throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
-      }
-      if (seenPaths.has(absPath)) continue;
-
-      let st;
-      try {
-        st = await fsp.stat(absPath);
-      } catch {
-        throw new IpcError('SOURCE_UNREADABLE');
-      }
-      if (!st.isDirectory()) {
-        throw new IpcError('SOURCE_NOT_DIRECTORY');
-      }
-
-      seenPaths.add(absPath);
-      const label = toLabel(absPath);
-      sources.push({ sourceId: uniqueSourceId(label, usedSourceIds), label, rootPath: absPath });
-    }
-
-    let scan;
-    try {
-      scan = await adapter.resolve(sources, { recursive });
-    } catch (err) {
-      throw new IpcError(err instanceof ScanError ? err.code : 'INTERNAL_ERROR');
-    }
+    const sources = await resolveSources(grantIds);
+    const scan = await runScan(sources, recursive);
 
     // Al renderer arrivano solo dati non sensibili: nessun percorso, nessun nome file reale.
     const shots = scan.shots.map((shot) => ({
@@ -330,6 +386,89 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     };
 
     return { result: { shots, stats: scan.stats, warnings: scan.warnings }, metrics };
+  });
+
+  handle('image:testProcess', 'IMAGE_TEST_PROCESS', async (payload) => {
+    const elapsed = logger.startTimer();
+
+    if (!isPlainObject(payload)) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const grantIds = parseGrantList(payload.sourceGrants);
+    if (payload.logoGrantId !== undefined && payload.logoGrantId !== null && typeof payload.logoGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    if (
+      payload.opacity !== undefined &&
+      payload.opacity !== null &&
+      (typeof payload.opacity !== 'number' || !Number.isFinite(payload.opacity))
+    ) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+
+    const sources = await resolveSources(grantIds);
+    const logoBuffer = payload.logoGrantId ? await loadLogo(payload.logoGrantId) : null;
+    const scan = await runScan(sources, true);
+
+    const tmpDir = await fsp.mkdtemp(path.join(app.getPath('temp'), 'selecta-test-'));
+    try {
+      const gridOutPath = path.join(tmpDir, 'grid.jpg');
+      const viewOutPath = path.join(tmpDir, 'view.jpg');
+      let attempts = 0;
+
+      for (const shot of scan.shots) {
+        if (attempts >= TEST_MAX_ATTEMPTS) break;
+        attempts += 1;
+
+        let processed;
+        try {
+          processed = await processShot(shot, {
+            gridOutPath,
+            viewOutPath,
+            watermark: logoBuffer ? { logoBuffer, opacity: payload.opacity ?? undefined } : undefined
+          });
+        } catch (err) {
+          if (err instanceof PreviewError && err.code === 'PREVIEW_UNAVAILABLE') {
+            continue;
+          }
+          throw new IpcError(err instanceof PreviewError || err instanceof ProcessError ? err.code : 'INTERNAL_ERROR');
+        }
+
+        const [gridBuffer, viewBuffer] = await Promise.all([fsp.readFile(gridOutPath), fsp.readFile(viewOutPath)]);
+        const result = {
+          shotId: processed.shotId,
+          displayName: shot.displayName,
+          width: processed.width,
+          height: processed.height,
+          gridBytes: processed.gridBytes,
+          viewBytes: processed.viewBytes,
+          gridDataUrl: `data:image/jpeg;base64,${gridBuffer.toString('base64')}`,
+          viewDataUrl: `data:image/jpeg;base64,${viewBuffer.toString('base64')}`,
+          watermark: Boolean(logoBuffer),
+          warning: processed.warning,
+          durationMs: elapsed()
+        };
+        const metrics = {
+          sources: sources.length,
+          attempts,
+          width: processed.width,
+          height: processed.height,
+          gridBytes: processed.gridBytes,
+          viewBytes: processed.viewBytes,
+          watermark: Boolean(logoBuffer),
+          previewSmall: processed.warning === 'RAW_PREVIEW_SMALL'
+        };
+        return { result, metrics };
+      }
+
+      throw new IpcError('NO_PROCESSABLE_SHOT');
+    } finally {
+      try {
+        await fsp.rm(tmpDir, { recursive: true, force: true });
+      } catch {
+        // La pulizia della cartella temporanea non deve mascherare il risultato.
+      }
+    }
   });
 }
 

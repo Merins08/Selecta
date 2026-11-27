@@ -10,7 +10,7 @@
 <body>
   <main class="card">
     <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica di IPC, moduli nativi, autorizzazione dei percorsi e scansione delle sorgenti.</p>
+    <p class="subtitle">Verifica di IPC, moduli nativi, autorizzazione dei percorsi, scansione ed elaborazione immagini.</p>
 
     <section class="panel">
       <h2>1. Backend &amp; Moduli Nativi</h2>
@@ -22,6 +22,7 @@
       <h2>2. Autorizzazioni (GrantRegistry)</h2>
       <div class="row">
         <button id="btn-pick" type="button">Seleziona Cartelle</button>
+        <button id="btn-logo" type="button" class="secondary">Seleziona Logo PNG</button>
         <span id="guard" class="badge badge-idle">Nessun controllo eseguito</span>
       </div>
 
@@ -60,6 +61,27 @@
         </table>
       </div>
       <p id="scan-note" class="hint"></p>
+    </section>
+
+    <section class="panel">
+      <h2>4. Elaborazione Immagini</h2>
+      <div class="row">
+        <button id="btn-process" type="button" disabled>Test Elaborazione 480px / 1200px + Watermark</button>
+        <span id="process-status" class="badge badge-idle">Nessuna cartella autorizzata</span>
+      </div>
+      <p class="hint">Logo watermark in uso: <code id="process-logo">nessuno</code></p>
+
+      <p id="process-meta" class="hint"></p>
+      <div id="process-previews" class="previews" hidden>
+        <figure>
+          <img id="img-grid" alt="Derivato griglia">
+          <figcaption id="cap-grid"></figcaption>
+        </figure>
+        <figure>
+          <img id="img-view" alt="Derivato lightbox">
+          <figcaption id="cap-view"></figcaption>
+        </figure>
+      </div>
     </section>
   </main>
   <script src="app.js" defer></script>

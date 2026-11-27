@@ -14,12 +14,14 @@ const WARNING_LABELS = {
   HEIC_UNSUPPORTED: 'File HEIC/HEIF non supportati (ignorati)',
   MAX_DEPTH_REACHED: 'Cartelle oltre la profondità massima (non scansionate)',
   DIR_UNREADABLE: 'Cartelle non leggibili',
-  SYMLINK_SKIPPED: 'Collegamenti simbolici ignorati'
+  SYMLINK_SKIPPED: 'Collegamenti simbolici ignorati',
+  RAW_PREVIEW_SMALL: 'La preview incorporata nel RAW è sotto i 1200px: qualità ridotta'
 };
 
 const btnTest = document.getElementById('btn-test');
 const output = document.getElementById('output');
 const btnPick = document.getElementById('btn-pick');
+const btnLogo = document.getElementById('btn-logo');
 const dropzone = document.getElementById('dropzone');
 const grantsList = document.getElementById('grants-list');
 const grantsOutput = document.getElementById('grants-output');
@@ -32,9 +34,19 @@ const scanWarnings = document.getElementById('scan-warnings');
 const scanTableWrap = document.getElementById('scan-table-wrap');
 const scanBody = document.getElementById('scan-body');
 const scanNote = document.getElementById('scan-note');
+const btnProcess = document.getElementById('btn-process');
+const processStatus = document.getElementById('process-status');
+const processLogo = document.getElementById('process-logo');
+const processMeta = document.getElementById('process-meta');
+const processPreviews = document.getElementById('process-previews');
+const imgGrid = document.getElementById('img-grid');
+const imgView = document.getElementById('img-view');
+const capGrid = document.getElementById('cap-grid');
+const capView = document.getElementById('cap-view');
 
 const allGrants = [];
 let scanning = false;
+let processing = false;
 
 function setPre(el, text, state) {
   el.textContent = text;
@@ -43,6 +55,10 @@ function setPre(el, text, state) {
 
 function errorText(err) {
   return err && err.message ? err.message : String(err);
+}
+
+function kb(bytes) {
+  return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
 /* ---------- 1. Health check ---------- */
@@ -90,13 +106,30 @@ function directoryGrants() {
   return allGrants.filter((g) => g.isDirectory !== false);
 }
 
-function updateScanButton() {
+/** Ultimo file PNG autorizzato: viene usato come logo watermark. */
+function latestLogoGrant() {
+  for (let i = allGrants.length - 1; i >= 0; i -= 1) {
+    const g = allGrants[i];
+    if (g.isDirectory === false && /\.png$/i.test(g.label)) return g;
+  }
+  return null;
+}
+
+function updateButtons() {
   const count = directoryGrants().length;
   btnScan.disabled = scanning || count === 0;
+  btnProcess.disabled = processing || count === 0;
+
   if (!scanning) {
     scanStatus.className = 'badge badge-idle';
     scanStatus.textContent = count === 0 ? 'Nessuna cartella autorizzata' : `${count} cartelle pronte`;
   }
+  if (!processing) {
+    processStatus.className = 'badge badge-idle';
+    processStatus.textContent = count === 0 ? 'Nessuna cartella autorizzata' : 'Pronto';
+  }
+  const logo = latestLogoGrant();
+  processLogo.textContent = logo ? logo.label : 'nessuno';
 }
 
 function renderGrants() {
@@ -123,7 +156,7 @@ function renderGrants() {
     grantsList.append(li);
   }
   setGuard(allGrants.every(isGrantSafe), allGrants.length);
-  updateScanButton();
+  updateButtons();
 }
 
 function acceptGrants(received) {
@@ -145,6 +178,20 @@ async function pickFolders() {
     setPre(grantsOutput, `Errore: ${errorText(err)}`, 'error');
   } finally {
     btnPick.disabled = false;
+  }
+}
+
+async function pickLogo() {
+  btnLogo.disabled = true;
+  try {
+    const picked = await window.selectaApi.pickFile('logo');
+    if (picked) {
+      acceptGrants([{ grantId: picked.grantId, label: picked.label, isDirectory: false }]);
+    }
+  } catch (err) {
+    setPre(grantsOutput, `Errore: ${errorText(err)}`, 'error');
+  } finally {
+    btnLogo.disabled = false;
   }
 }
 
@@ -256,6 +303,68 @@ async function runScan() {
   }
 }
 
+/* ---------- 4. Elaborazione immagini ---------- */
+
+function clearProcessResults() {
+  processMeta.textContent = '';
+  processPreviews.hidden = true;
+  imgGrid.removeAttribute('src');
+  imgView.removeAttribute('src');
+  capGrid.textContent = '';
+  capView.textContent = '';
+}
+
+function renderProcess(result) {
+  const parts = [
+    `Scatto: ${result.displayName}`,
+    `shotId ${result.shotId}`,
+    result.watermark ? 'watermark applicato' : 'senza watermark',
+    `${result.durationMs} ms`
+  ];
+  if (result.warning) {
+    parts.push(WARNING_LABELS[result.warning] || result.warning);
+  }
+  processMeta.textContent = parts.join(' · ');
+
+  imgGrid.onload = () => {
+    capGrid.textContent = `Griglia · ${imgGrid.naturalWidth}×${imgGrid.naturalHeight} px · ${kb(result.gridBytes)}`;
+  };
+  imgView.onload = () => {
+    capView.textContent = `Lightbox · ${result.width}×${result.height} px · ${kb(result.viewBytes)}`;
+  };
+  imgGrid.src = result.gridDataUrl;
+  imgView.src = result.viewDataUrl;
+  processPreviews.hidden = false;
+}
+
+async function runProcessTest() {
+  const grantIds = directoryGrants().map((g) => g.grantId);
+  if (grantIds.length === 0 || processing) return;
+
+  processing = true;
+  btnProcess.disabled = true;
+  processStatus.className = 'badge badge-busy';
+  processStatus.textContent = 'Elaborazione in corso…';
+  clearProcessResults();
+
+  try {
+    const logo = latestLogoGrant();
+    const payload = { sourceGrants: grantIds };
+    if (logo) payload.logoGrantId = logo.grantId;
+
+    const result = await window.selectaApi.testProcessFirstShot(payload);
+    renderProcess(result);
+    processStatus.className = 'badge badge-ok';
+    processStatus.textContent = 'Elaborazione completata';
+  } catch (err) {
+    processStatus.className = 'badge badge-fail';
+    processStatus.textContent = `Errore: ${errorText(err)}`;
+  } finally {
+    processing = false;
+    btnProcess.disabled = directoryGrants().length === 0;
+  }
+}
+
 /* ---------- Wiring ---------- */
 
 // Impedisce al browser di aprire i file trascinati fuori dalla dropzone.
@@ -278,7 +387,9 @@ dropzone.addEventListener('keydown', (e) => {
 
 btnTest.addEventListener('click', runHealthCheck);
 btnPick.addEventListener('click', pickFolders);
+btnLogo.addEventListener('click', pickLogo);
 btnScan.addEventListener('click', runScan);
+btnProcess.addEventListener('click', runProcessTest);
 
 if (window.selectaApi) {
   apiKeys.textContent = Object.keys(window.selectaApi).join(', ');
@@ -286,4 +397,4 @@ if (window.selectaApi) {
   apiKeys.textContent = 'selectaApi NON disponibile (controllare il preload)';
   setPre(output, 'Bridge selectaApi non disponibile: controllare il preload.', 'error');
 }
-updateScanButton();
+updateButtons();

@@ -45,5 +45,19 @@ contextBridge.exposeInMainWorld('selectaApi', {
     ipcRenderer.invoke('project:scan', {
       sourceGrants: Array.isArray(sourceGrants) ? sourceGrants.map(String) : [],
       recursive: Boolean(recursive)
-    })
+    }),
+
+  testProcessFirstShot: (payload) => {
+    const input = payload && typeof payload === 'object' ? payload : {};
+    const out = {
+      sourceGrants: Array.isArray(input.sourceGrants) ? input.sourceGrants.map(String) : []
+    };
+    if (typeof input.logoGrantId === 'string' && input.logoGrantId.length > 0) {
+      out.logoGrantId = input.logoGrantId;
+    }
+    if (typeof input.opacity === 'number' && Number.isFinite(input.opacity)) {
+      out.opacity = input.opacity;
+    }
+    return ipcRenderer.invoke('image:testProcess', out);
+  }
 });

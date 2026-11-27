@@ -2,6 +2,20 @@
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_KEYS = new Set(['grantId', 'label', 'isDirectory']);
+const MAX_TABLE_ROWS = 500;
+
+const TYPE_LABELS = {
+  rawJpg: 'RAW + JPG',
+  rawOnly: 'Solo RAW',
+  jpgOnly: 'Solo JPG'
+};
+
+const WARNING_LABELS = {
+  HEIC_UNSUPPORTED: 'File HEIC/HEIF non supportati (ignorati)',
+  MAX_DEPTH_REACHED: 'Cartelle oltre la profondità massima (non scansionate)',
+  DIR_UNREADABLE: 'Cartelle non leggibili',
+  SYMLINK_SKIPPED: 'Collegamenti simbolici ignorati'
+};
 
 const btnTest = document.getElementById('btn-test');
 const output = document.getElementById('output');
@@ -11,8 +25,16 @@ const grantsList = document.getElementById('grants-list');
 const grantsOutput = document.getElementById('grants-output');
 const guard = document.getElementById('guard');
 const apiKeys = document.getElementById('api-keys');
+const btnScan = document.getElementById('btn-scan');
+const scanStatus = document.getElementById('scan-status');
+const scanStats = document.getElementById('scan-stats');
+const scanWarnings = document.getElementById('scan-warnings');
+const scanTableWrap = document.getElementById('scan-table-wrap');
+const scanBody = document.getElementById('scan-body');
+const scanNote = document.getElementById('scan-note');
 
 const allGrants = [];
+let scanning = false;
 
 function setPre(el, text, state) {
   el.textContent = text;
@@ -64,6 +86,19 @@ function setGuard(ok, count) {
     : 'ATTENZIONE: rilevato dato non conforme';
 }
 
+function directoryGrants() {
+  return allGrants.filter((g) => g.isDirectory !== false);
+}
+
+function updateScanButton() {
+  const count = directoryGrants().length;
+  btnScan.disabled = scanning || count === 0;
+  if (!scanning) {
+    scanStatus.className = 'badge badge-idle';
+    scanStatus.textContent = count === 0 ? 'Nessuna cartella autorizzata' : `${count} cartelle pronte`;
+  }
+}
+
 function renderGrants() {
   grantsList.replaceChildren();
   for (const item of allGrants) {
@@ -88,6 +123,7 @@ function renderGrants() {
     grantsList.append(li);
   }
   setGuard(allGrants.every(isGrantSafe), allGrants.length);
+  updateScanButton();
 }
 
 function acceptGrants(received) {
@@ -127,6 +163,99 @@ async function handleDrop(event) {
   }
 }
 
+/* ---------- 3. Scansione ---------- */
+
+function makeStat(value, name) {
+  const box = document.createElement('div');
+  box.className = 'stat';
+  const v = document.createElement('span');
+  v.className = 'value';
+  v.textContent = String(value);
+  const n = document.createElement('span');
+  n.className = 'name';
+  n.textContent = name;
+  box.append(v, n);
+  return box;
+}
+
+function makeCell(text, className) {
+  const td = document.createElement('td');
+  td.textContent = text;
+  if (className) td.className = className;
+  return td;
+}
+
+function clearScanResults() {
+  scanStats.replaceChildren();
+  scanWarnings.replaceChildren();
+  scanBody.replaceChildren();
+  scanTableWrap.hidden = true;
+  scanNote.textContent = '';
+}
+
+function renderScan(result) {
+  clearScanResults();
+  const stats = result.stats;
+
+  scanStats.append(
+    makeStat(stats.totalShots, 'Scatti totali'),
+    makeStat(stats.rawJpg, 'RAW + JPG'),
+    makeStat(stats.rawOnly, 'Solo RAW'),
+    makeStat(stats.jpgOnly, 'Solo JPG'),
+    makeStat(stats.skipped, 'File scartati')
+  );
+
+  for (const warning of result.warnings) {
+    const li = document.createElement('li');
+    const label = WARNING_LABELS[warning.code] || warning.code;
+    li.textContent = `${label}: ${warning.count} (${warning.code})`;
+    scanWarnings.append(li);
+  }
+
+  const shown = result.shots.slice(0, MAX_TABLE_ROWS);
+  for (const shot of shown) {
+    const tr = document.createElement('tr');
+    tr.append(
+      makeCell(shot.shotId, 'mono'),
+      makeCell(shot.displayName),
+      makeCell(shot.sourceLabel),
+      makeCell(TYPE_LABELS[shot.type] || shot.type),
+      makeCell(String(shot.originalCount), 'num')
+    );
+    scanBody.append(tr);
+  }
+  scanTableWrap.hidden = shown.length === 0;
+  if (result.shots.length > shown.length) {
+    scanNote.textContent = `Mostrati i primi ${shown.length} scatti su ${result.shots.length}.`;
+  }
+}
+
+async function runScan() {
+  const grantIds = directoryGrants().map((g) => g.grantId);
+  if (grantIds.length === 0 || scanning) return;
+
+  scanning = true;
+  btnScan.disabled = true;
+  scanStatus.className = 'badge badge-busy';
+  scanStatus.textContent = 'Scansione in corso…';
+  clearScanResults();
+
+  try {
+    const started = performance.now();
+    const result = await window.selectaApi.scanProject(grantIds, true);
+    renderScan(result);
+    const ms = Math.round(performance.now() - started);
+    scanStatus.className = 'badge badge-ok';
+    scanStatus.textContent = `Completata in ${ms} ms`;
+  } catch (err) {
+    scanStatus.className = 'badge badge-fail';
+    scanStatus.textContent = `Errore: ${errorText(err)}`;
+  } finally {
+    scanning = false;
+    btnScan.disabled = directoryGrants().length === 0;
+  }
+}
+
 /* ---------- Wiring ---------- */
 
 // Impedisce al browser di aprire i file trascinati fuori dalla dropzone.
@@ -149,6 +278,7 @@ dropzone.addEventListener('keydown', (e) => {
 
 btnTest.addEventListener('click', runHealthCheck);
 btnPick.addEventListener('click', pickFolders);
+btnScan.addEventListener('click', runScan);
 
 if (window.selectaApi) {
   apiKeys.textContent = Object.keys(window.selectaApi).join(', ');
@@ -156,3 +286,4 @@ if (window.selectaApi) {
   apiKeys.textContent = 'selectaApi NON disponibile (controllare il preload)';
   setPre(output, 'Bridge selectaApi non disponibile: controllare il preload.', 'error');
 }
+updateScanButton();

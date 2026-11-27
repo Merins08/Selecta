@@ -39,5 +39,11 @@ contextBridge.exposeInMainWorld('selectaApi', {
       return [];
     }
     return ipcRenderer.invoke('grants:registerDropped', { paths });
-  }
+  },
+
+  scanProject: (sourceGrants, recursive = true) =>
+    ipcRenderer.invoke('project:scan', {
+      sourceGrants: Array.isArray(sourceGrants) ? sourceGrants.map(String) : [],
+      recursive: Boolean(recursive)
+    })
 });

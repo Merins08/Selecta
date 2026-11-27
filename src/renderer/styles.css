@@ -19,7 +19,7 @@ body {
 
 .card {
   width: 100%;
-  max-width: 820px;
+  max-width: 860px;
   height: fit-content;
   background: #1c1f24;
   border: 1px solid #2a2e35;
@@ -83,8 +83,8 @@ button:focus-visible,
 }
 
 button:disabled {
-  opacity: 0.6;
-  cursor: wait;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .dropzone {
@@ -149,6 +149,7 @@ button:disabled {
   background: #262b33;
   color: #c7ced6;
   font-size: 0.75rem;
+  white-space: nowrap;
 }
 
 .badge {
@@ -173,6 +174,11 @@ button:disabled {
   color: #fca5a5;
 }
 
+.badge-busy {
+  background: #16233a;
+  color: #bfdbfe;
+}
+
 .hint {
   margin: 16px 0 0;
   color: #9aa3ad;
@@ -181,6 +187,103 @@ button:disabled {
 
 .hint code {
   color: #d0d5db;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.stats:empty {
+  display: none;
+}
+
+.stat {
+  padding: 12px 14px;
+  background: #121417;
+  border: 1px solid #2a2e35;
+  border-radius: 8px;
+}
+
+.stat .value {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #f1f3f5;
+}
+
+.stat .name {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.78rem;
+  color: #9aa3ad;
+}
+
+.warnings {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.warnings:empty {
+  display: none;
+}
+
+.warnings li {
+  padding: 8px 12px;
+  background: #33280f;
+  border: 1px solid #5c4513;
+  border-radius: 8px;
+  color: #fcd34d;
+  font-size: 0.85rem;
+}
+
+.table-wrap {
+  margin-top: 16px;
+  max-height: 340px;
+  overflow: auto;
+  border: 1px solid #2a2e35;
+  border-radius: 8px;
+}
+
+.table-wrap[hidden] {
+  display: none;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+thead th {
+  position: sticky;
+  top: 0;
+  background: #22262d;
+  color: #c7ced6;
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+
+tbody td {
+  padding: 7px 12px;
+  border-top: 1px solid #2a2e35;
+  color: #d0d5db;
+}
+
+tbody td.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #93c5fd;
+}
+
+th.num,
+td.num {
+  text-align: right;
 }
 
 pre {

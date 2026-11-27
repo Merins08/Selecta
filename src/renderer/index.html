@@ -10,7 +10,7 @@
 <body>
   <main class="card">
     <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica di IPC, moduli nativi e autorizzazione dei percorsi senza esporli al frontend.</p>
+    <p class="subtitle">Verifica di IPC, moduli nativi, autorizzazione dei percorsi e scansione delle sorgenti.</p>
 
     <section class="panel">
       <h2>1. Backend &amp; Moduli Nativi</h2>
@@ -33,6 +33,33 @@
 
       <p class="hint">API esposta al renderer: <code id="api-keys">—</code></p>
       <pre id="grants-output" aria-live="polite">Nessuna autorizzazione registrata.</pre>
+    </section>
+
+    <section class="panel">
+      <h2>3. Scansione Sorgenti</h2>
+      <div class="row">
+        <button id="btn-scan" type="button" disabled>Scansiona Cartelle Selezionate</button>
+        <span id="scan-status" class="badge badge-idle">Nessuna cartella autorizzata</span>
+      </div>
+
+      <div id="scan-stats" class="stats" aria-live="polite"></div>
+      <ul id="scan-warnings" class="warnings" aria-live="polite"></ul>
+
+      <div id="scan-table-wrap" class="table-wrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th>shotId</th>
+              <th>Nome</th>
+              <th>Sorgente</th>
+              <th>Tipo</th>
+              <th class="num">File</th>
+            </tr>
+          </thead>
+          <tbody id="scan-body"></tbody>
+        </table>
+      </div>
+      <p id="scan-note" class="hint"></p>
     </section>
   </main>
   <script src="app.js" defer></script>

@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "pack:dir": "electron-builder --dir"
+    "pack:dir": "electron-builder --dir",
+    "test:fixtures": "node tests/generateFixtures.js"
   },
   "dependencies": {
     "exiftool-vendored": "^30.0.0",
@@ -31,18 +32,19 @@
       "src/**/*",
       "package.json"
     ],
+    "extraResources": [
+      {
+        "from": "LICENSES.txt",
+        "to": "LICENSES.txt"
+      }
+    ],
     "directories": {
       "output": "dist",
       "buildResources": "build"
     },
     "win": {
       "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
+        { "target": "nsis", "arch": ["x64"] }
       ]
     },
     "nsis": {
@@ -52,23 +54,12 @@
     },
     "mac": {
       "target": [
-        {
-          "target": "dmg",
-          "arch": [
-            "arm64",
-            "x64"
-          ]
-        }
+        { "target": "dmg", "arch": ["arm64", "x64"] }
       ],
       "category": "public.app-category.photography"
     },
     "dmg": {
       "title": "Selecta ${version}"
     }
-  },
-  "allowScripts": {
-    "electron@37.10.3": true,
-    "sharp@0.34.5": true,
-    "electron-winstaller@5.4.0": true
   }
 }

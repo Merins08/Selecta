@@ -1,8 +1,43 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+const MAX_DROPPED_FILES = 64;
+
+/**
+ * Converte i File del DOM in percorsi usando webUtils.getPathForFile,
+ * direttamente nel preload: il Renderer non vede mai il risultato.
+ */
+function extractPaths(fileList) {
+  const files = Array.from(fileList || []).slice(0, MAX_DROPPED_FILES);
+  const paths = [];
+  for (const file of files) {
+    try {
+      const p = webUtils.getPathForFile(file);
+      if (typeof p === 'string' && p.length > 0) {
+        paths.push(p);
+      }
+    } catch {
+      // Oggetto non valido o File non basato su disco: viene ignorato.
+    }
+  }
+  return paths;
+}
 
 // Superficie esposta al renderer: solo funzioni esplicite, mai ipcRenderer grezzo.
+// Nessuna funzione restituisce o accetta percorsi del filesystem scritti dal Renderer.
 contextBridge.exposeInMainWorld('selectaApi', {
-  healthCheck: () => ipcRenderer.invoke('system:healthCheck')
+  healthCheck: () => ipcRenderer.invoke('system:healthCheck'),
+
+  pickFolders: (multi = true) => ipcRenderer.invoke('dialog:pickFolder', { multi: Boolean(multi) }),
+
+  pickFile: (kind) => ipcRenderer.invoke('dialog:pickFile', { kind: String(kind) }),
+
+  registerDroppedFiles: async (fileList) => {
+    const paths = extractPaths(fileList);
+    if (paths.length === 0) {
+      return [];
+    }
+    return ipcRenderer.invoke('grants:registerDropped', { paths });
+  }
 });

@@ -1,11 +1,12 @@
 process.env.UV_THREADPOOL_SIZE = '8';
 
-'use strict';
-
 const path = require('node:path');
-const { app, BrowserWindow, Menu, ipcMain, session } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, session } = require('electron');
 const sharp = require('sharp');
 const { exiftool } = require('exiftool-vendored');
+const { GrantRegistry } = require('./grantRegistry');
+const { SafeLogger } = require('./logger');
+const { registerIpcHandlers } = require('./ipcHandlers');
 
 // Configurazione globale di sharp (regole di progetto): niente cache, concorrenza limitata.
 sharp.cache(false);
@@ -14,11 +15,13 @@ sharp.concurrency(2);
 const CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:";
 
 let mainWindow = null;
-let exiftoolClosed = false;
+let logger = null;
+const grantRegistry = new GrantRegistry();
+let shutdownStarted = false;
 
 /**
  * Imposta la Content-Security-Policy su ogni risposta della sessione.
- * Una <meta> CSP equivalente è presente anche in index.html come seconda barriera.
+ * Una <meta> CSP equivalente e' presente anche in index.html come seconda barriera.
  */
 function installCsp() {
   session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
@@ -30,7 +33,7 @@ function installCsp() {
     });
   });
 
-  // Nessun permesso (camera, notifiche, geolocalizzazione...) è mai concesso al renderer.
+  // Nessun permesso (camera, notifiche, geolocalizzazione...) e' mai concesso al renderer.
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
     callback(false);
   });
@@ -56,7 +59,7 @@ function createWindow() {
   // Blocca qualsiasi apertura di nuove finestre.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
 
-  // Blocca qualsiasi navigazione: l'app è una single page locale.
+  // Blocca qualsiasi navigazione: l'app e' una single page locale.
   mainWindow.webContents.on('will-navigate', (event) => {
     event.preventDefault();
   });
@@ -67,55 +70,14 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    // I grant non sopravvivono alla finestra che li ha ottenuti.
+    grantRegistry.clear();
   });
 
   return mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
 }
 
-/**
- * Health check dei moduli nativi. Non restituisce mai percorsi del filesystem
- * al renderer: in caso di errore invia solo un codice strutturato e un messaggio generico.
- */
-function registerIpc() {
-  ipcMain.handle('system:healthCheck', async () => {
-    try {
-      const sharpVersions = sharp.versions;
-      if (!sharpVersions || typeof sharpVersions !== 'object') {
-        return { ok: false, code: 'SHARP_UNAVAILABLE', message: 'Il modulo sharp non ha restituito le versioni.' };
-      }
-
-      let exiftoolVersion;
-      try {
-        exiftoolVersion = await exiftool.version();
-      } catch (err) {
-        return {
-          ok: false,
-          code: 'EXIFTOOL_UNAVAILABLE',
-          message: 'exiftool-vendored non risponde.',
-          detail: typeof err.code === 'string' ? err.code : null
-        };
-      }
-
-      return {
-        ok: true,
-        electron: process.versions.electron,
-        node: process.versions.node,
-        sharp: sharpVersions,
-        exiftool: exiftoolVersion,
-        platform: process.platform
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        code: 'HEALTHCHECK_FAILED',
-        message: 'Errore imprevisto durante la verifica dei moduli nativi.',
-        detail: typeof err.code === 'string' ? err.code : null
-      };
-    }
-  });
-}
-
-// Istanza singola: evita due processi exiftool concorrenti sugli stessi dati.
+// Istanza singola: evita due processi exiftool concorrenti e due logger sullo stesso file.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -126,15 +88,46 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
+  process.on('unhandledRejection', (reason) => {
+    if (logger) {
+      logger.error('UNHANDLED_REJECTION', { code: SafeLogger.codeOf(reason) });
+    }
+  });
+
   app.whenReady().then(async () => {
+    const elapsed = (() => {
+      const t0 = Date.now();
+      return () => Date.now() - t0;
+    })();
+
+    logger = new SafeLogger();
+    await logger.init();
+
     Menu.setApplicationMenu(null);
     installCsp();
-    registerIpc();
-    await createWindow();
+    registerIpcHandlers({
+      ipcMain,
+      dialog,
+      grantRegistry,
+      logger,
+      getWindow: () => mainWindow
+    });
+
+    try {
+      await createWindow();
+    } catch (err) {
+      logger.error('WINDOW_LOAD_FAILED', { code: SafeLogger.codeOf(err) });
+      app.quit();
+      return;
+    }
+
+    logger.info('APP_READY', { durationMs: elapsed(), metrics: { cpus: require('node:os').cpus().length } });
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
-        createWindow();
+        createWindow().catch((err) => {
+          logger.error('WINDOW_LOAD_FAILED', { code: SafeLogger.codeOf(err) });
+        });
       }
     });
   });
@@ -145,19 +138,32 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
 
-  // Chiusura pulita di exiftool: will-quit è sincrono, quindi si blocca l'uscita,
-  // si attende exiftool.end() e si rilancia app.quit() una sola volta.
+  // Chiusura pulita: will-quit e' sincrono, quindi si blocca l'uscita, si svuotano
+  // log ed exiftool in modo asincrono e si rilancia app.quit() una sola volta.
   app.on('will-quit', (event) => {
-    if (exiftoolClosed) return;
+    if (shutdownStarted) return;
     event.preventDefault();
-    exiftoolClosed = true;
-    exiftool
-      .end()
-      .catch(() => {
-        // Se la chiusura fallisce non si deve bloccare l'uscita dell'app.
-      })
-      .finally(() => {
-        app.quit();
-      });
+    shutdownStarted = true;
+    grantRegistry.clear();
+
+    (async () => {
+      try {
+        if (logger) {
+          logger.info('APP_QUIT');
+          await logger.flush();
+        }
+      } catch {
+        // Il logging non deve mai impedire la chiusura.
+      }
+      try {
+        await exiftool.end();
+      } catch (err) {
+        if (logger) {
+          logger.warn('EXIFTOOL_END_FAILED', { code: SafeLogger.codeOf(err) });
+          await logger.flush();
+        }
+      }
+      app.quit();
+    })();
   });
 }

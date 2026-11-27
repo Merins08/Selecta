@@ -1,0 +1,93 @@
+SELECTA v1.0 — NOTE DI ATTRIBUZIONE E LICENZE DI TERZE PARTI
+=============================================================
+
+Selecta incorpora o distribuisce software di terze parti. Questo file elenca
+i componenti principali, le relative licenze e le informazioni necessarie per
+ottenerne il codice sorgente. Selecta non e' affiliato ai rispettivi autori.
+
+Selecta NON modifica il codice di libvips ne' di ExifTool: vengono usati cosi'
+come distribuiti dai rispettivi pacchetti.
+
+
+-------------------------------------------------------------------------------
+1. libvips (libreria di elaborazione immagini)
+-------------------------------------------------------------------------------
+Licenza:     GNU Lesser General Public License v3.0 o successiva
+             (LGPL-3.0-or-later)
+Copyright:   (C) libvips contributors
+Sito:        https://www.libvips.org
+Sorgente:    https://github.com/libvips/libvips
+Testo:       https://www.gnu.org/licenses/lgpl-3.0.html
+
+libvips e' fornito tramite i binari precompilati del progetto "sharp"
+(pacchetti @img/sharp-libvips-*) ed e' collegato dinamicamente come libreria
+condivisa. I file si trovano nella cartella "app.asar.unpacked/node_modules/@img/"
+dell'applicazione installata, separati dal codice di Selecta: l'utente puo'
+sostituirli con una versione modificata o ricompilata di libvips.
+La ricetta di compilazione dei binari e' disponibile su:
+https://github.com/lovell/sharp-libvips
+
+libvips include a sua volta librerie di terze parti (tra cui glib, libjpeg-turbo,
+libpng, libwebp, libtiff, lcms2, expat, zlib) ciascuna con la propria licenza.
+Gli avvisi completi sono nei file LICENSE dei pacchetti @img/sharp-libvips-*.
+
+
+-------------------------------------------------------------------------------
+2. sharp (binding Node.js per libvips)
+-------------------------------------------------------------------------------
+Licenza:     Apache License 2.0
+Copyright:   (C) Lovell Fuller e collaboratori
+Sorgente:    https://github.com/lovell/sharp
+Testo:       https://www.apache.org/licenses/LICENSE-2.0
+
+
+-------------------------------------------------------------------------------
+3. ExifTool (lettura metadati ed estrazione anteprime RAW)
+-------------------------------------------------------------------------------
+Licenza:     ExifTool e' software libero, ridistribuibile secondo gli stessi
+             termini di Perl: a scelta GNU General Public License v1.0 o
+             successiva (GPL-1.0-or-later) oppure Artistic License.
+Copyright:   (C) Phil Harvey
+Sito:        https://exiftool.org
+Sorgente:    https://exiftool.org/index.html#download
+Testi:       https://www.gnu.org/licenses/old-licenses/gpl-1.0.html
+             https://dev.perl.org/licenses/
+
+ExifTool viene eseguito da Selecta come processo separato e non modificato,
+tramite il pacchetto "exiftool-vendored". La versione per Windows e' un
+eseguibile autonomo che include un interprete Perl; la versione per macOS usa
+lo script Perl originale.
+
+exiftool-vendored
+Licenza:     MIT
+Copyright:   (C) Matthew McEachen e collaboratori
+Sorgente:    https://github.com/photostructure/exiftool-vendored.js
+
+
+-------------------------------------------------------------------------------
+4. Electron e Chromium
+-------------------------------------------------------------------------------
+Electron
+Licenza:     MIT
+Copyright:   (C) Electron contributors; (C) GitHub Inc.
+Sorgente:    https://github.com/electron/electron
+
+Chromium e relative dipendenze sono distribuiti con le proprie licenze. Gli
+avvisi completi sono nei file "LICENSE.electron.txt" e "LICENSES.chromium.html"
+presenti nella cartella di installazione dell'applicazione.
+
+
+-------------------------------------------------------------------------------
+5. Disponibilita' del codice sorgente
+-------------------------------------------------------------------------------
+Per le componenti LGPL e GPL/Artistic sopra elencate, il codice sorgente
+corrispondente alle versioni distribuite e' ottenibile dai link indicati.
+Le versioni esatte in uso sono visibili nella schermata diagnostica
+dell'applicazione (sharp, libvips, exiftool).
+
+
+-------------------------------------------------------------------------------
+6. Esclusione di garanzia
+-------------------------------------------------------------------------------
+I componenti di terze parti sono forniti "cosi' come sono", senza alcuna
+garanzia, nei limiti consentiti dalle rispettive licenze.

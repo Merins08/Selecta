@@ -10,9 +10,30 @@
 <body>
   <main class="card">
     <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica della comunicazione IPC e dei moduli nativi (sharp, exiftool-vendored).</p>
-    <button id="btn-test" type="button">Verifica Backend &amp; Moduli Nativi</button>
-    <pre id="output" aria-live="polite">In attesa di verifica…</pre>
+    <p class="subtitle">Verifica di IPC, moduli nativi e autorizzazione dei percorsi senza esporli al frontend.</p>
+
+    <section class="panel">
+      <h2>1. Backend &amp; Moduli Nativi</h2>
+      <button id="btn-test" type="button">Verifica Backend &amp; Moduli Nativi</button>
+      <pre id="output" aria-live="polite">In attesa di verifica…</pre>
+    </section>
+
+    <section class="panel">
+      <h2>2. Autorizzazioni (GrantRegistry)</h2>
+      <div class="row">
+        <button id="btn-pick" type="button">Seleziona Cartelle</button>
+        <span id="guard" class="badge badge-idle">Nessun controllo eseguito</span>
+      </div>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Trascina qui cartelle o file">
+        Trascina qui cartelle o file
+      </div>
+
+      <ul id="grants-list" class="grants" aria-live="polite"></ul>
+
+      <p class="hint">API esposta al renderer: <code id="api-keys">—</code></p>
+      <pre id="grants-output" aria-live="polite">Nessuna autorizzazione registrata.</pre>
+    </section>
   </main>
   <script src="app.js" defer></script>
 </body>

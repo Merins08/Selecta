@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>Provini</title>
+<style>
+:root {
+  --bg: #121214;
+  --card: #1c1c20;
+  --card-2: #26262c;
+  --line: #34343c;
+  --text: #f2f2f5;
+  --muted: #a4a4b0;
+  --accent: #6ea8ff;
+  --accent-ink: #0a1a30;
+  --amber: #f5b942;
+  --amber-bg: #3a2c0c;
+  --danger: #ff8a8a;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+body.modal-open { overflow: hidden; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.fatal { margin: 24px; padding: 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--danger); color: var(--danger); }
+
+/* ---------- Header ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(18, 18, 20, 0.96);
+  border-bottom: 1px solid var(--line);
+  padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+.topbar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.topbar-row + .topbar-row { margin-top: 8px; }
+.title { margin: 0; font-size: 18px; font-weight: 600; min-width: 0; flex: 1 1 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card-2); }
+.btn:hover:not(:disabled) { background: #30303a; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.btn-primary:hover:not(:disabled) { background: #86b6ff; }
+.btn-ghost { background: transparent; }
+.label-short { display: none; }
+@media (max-width: 560px) {
+  .label-long { display: none; }
+  .label-short { display: inline; }
+}
+
+.counter-wrap { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+.counter { font-weight: 600; font-variant-numeric: tabular-nums; }
+.counter-wrap.is-over { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+.limit-note { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--amber-bg); border: 1px solid #6b5115; color: var(--amber); font-size: 14px; }
+
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 14px; }
+.chip[aria-pressed="true"] { background: var(--text); color: #121214; border-color: var(--text); }
+.chip .count { opacity: 0.7; font-variant-numeric: tabular-nums; margin-left: 2px; }
+
+/* ---------- Banner e toast ---------- */
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px max(14px, env(safe-area-inset-left)); padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); font-size: 14px; }
+.banner p { margin: 0; flex: 1 1 260px; }
+.banner-warn { background: var(--amber-bg); border-color: #6b5115; color: var(--amber); }
+.toast { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 80; max-width: min(92vw, 520px); padding: 10px 16px; border-radius: 10px; background: #f2f2f5; color: #121214; font-size: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); }
+
+/* ---------- Griglia ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 12px;
+  padding: 16px max(14px, env(safe-area-inset-right)) 40px max(14px, env(safe-area-inset-left));
+  max-width: 1800px;
+  margin: 0 auto;
+}
+.empty { margin: 48px 16px; text-align: center; color: var(--muted); }
+.card { background: var(--card); border: 2px solid transparent; border-radius: 10px; overflow: hidden; }
+.card.is-selected { border-color: var(--accent); }
+.media { position: relative; }
+.thumb { display: block; width: 100%; aspect-ratio: 4 / 3; padding: 0; border: 0; background: #0c0c0e; cursor: zoom-in; }
+.thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.thumb.is-broken::after { content: "Immagine non disponibile"; display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 13px; }
+.pick { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(18, 18, 20, 0.72); color: transparent; padding: 0; }
+.pick:hover { background: rgba(18, 18, 20, 0.9); }
+.card.is-selected .pick { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.num { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(18, 18, 20, 0.72); font-size: 12px; font-variant-numeric: tabular-nums; }
+.note-badge { position: absolute; bottom: 8px; left: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--amber); color: #2a1f00; font-size: 12px; font-weight: 600; }
+.cap { padding: 8px 10px; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Lightbox ---------- */
+.lightbox { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: #0a0a0c; }
+.lb-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; padding-top: max(10px, env(safe-area-inset-top)); }
+.lb-title { display: flex; gap: 12px; align-items: baseline; min-width: 0; }
+.lb-counter { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lb-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--card-2); }
+.lb-stage { position: relative; flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; touch-action: pan-y pinch-zoom; }
+.lb-img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.lb-error { position: absolute; margin: 0; padding: 12px 16px; border-radius: 8px; background: var(--card); color: var(--muted); }
+.nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 64px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: rgba(28, 28, 32, 0.7); }
+.nav.prev { left: 8px; }
+.nav.next { right: 8px; }
+.lb-bottom { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.lb-pick.is-selected { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.lb-note { flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.lb-note textarea { width: 100%; min-height: 44px; max-height: 30vh; resize: vertical; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; }
+
+/* ---------- Modale di esportazione ---------- */
+.modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
+.modal-card { width: min(520px, 100%); max-height: 100%; overflow: auto; padding: 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+.modal-card h2 { margin: 0 0 8px; font-size: 18px; }
+.modal-card p { margin: 0 0 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+.field input { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+.modal-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.status { min-height: 1.4em; font-size: 14px; color: var(--muted); }
+.hint { font-size: 13px; color: var(--muted); }
+.fallback { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+.copy-buffer { position: fixed; left: -9999px; top: 0; opacity: 0; }
+</style>
+</head>
+<body>
+
+<div id="fatal" class="fatal" role="alert" hidden>Impossibile leggere i dati della galleria. Chiedi al fotografo di rigenerare il pacchetto.</div>
+
+<header class="topbar" id="topbar">
+  <div class="topbar-row">
+    <h1 id="title" class="title">Provini</h1>
+    <div class="topbar-actions">
+      <button type="button" id="btn-import" class="btn btn-ghost" title="Ricarica un file di selezione salvato in precedenza">Importa</button>
+      <button type="button" id="btn-export" class="btn btn-primary">
+        <span class="label-long">Invia / Scarica Selezione (.json)</span>
+        <span class="label-short">Invia selezione</span>
+      </button>
+    </div>
+  </div>
+  <div class="topbar-row">
+    <div id="counter-wrap" class="counter-wrap"><span id="counter" class="counter" aria-live="polite">Selezionate: 0</span></div>
+    <div class="chips" role="group" aria-label="Filtra le foto">
+      <button type="button" class="chip" data-filter="all" aria-pressed="true">Tutte <span class="count" id="count-all">0</span></button>
+      <button type="button" class="chip" data-filter="selected" aria-pressed="false">Selezionate <span class="count" id="count-selected">0</span></button>
+      <button type="button" class="chip" data-filter="unselected" aria-pressed="false">Non selezionate <span class="count" id="count-unselected">0</span></button>
+      <button type="button" class="chip" data-filter="notes" aria-pressed="false">Con note <span class="count" id="count-notes">0</span></button>
+    </div>
+  </div>
+  <p id="limit-note" class="limit-note" role="status" hidden></p>
+</header>
+
+<input type="file" id="import-input" accept=".json,application/json" hidden>
+
+<div id="zip-banner" class="banner banner-warn" role="alert" hidden>
+  <p>Alcune immagini non si caricano. Se hai aperto questa pagina direttamente da un file ZIP, estrai prima tutto il contenuto in una cartella e poi riapri <strong>index.html</strong>. Le cartelle <strong>grid</strong> e <strong>view</strong> devono stare accanto a index.html.</p>
+  <button type="button" id="zip-dismiss" class="btn btn-ghost">Ho capito</button>
+</div>
+
+<div id="storage-banner" class="banner banner-warn" role="alert" hidden>
+  <p>Questo browser non permette il salvataggio automatico (forse stai usando la navigazione privata). Le tue scelte restano nella pagina finché non la chiudi: scarica la selezione prima di uscire.</p>
+</div>
+
+<main>
+  <p id="empty" class="empty" hidden></p>
+  <div id="grid" class="grid"></div>
+</main>
+
+<div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Anteprima foto" hidden>
+  <div class="lb-top">
+    <div class="lb-title">
+      <span id="lb-counter" class="lb-counter"></span>
+      <span id="lb-name" class="lb-name"></span>
+    </div>
+    <button type="button" id="lb-close" class="icon-btn" aria-label="Chiudi anteprima">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+    </button>
+  </div>
+  <div id="lb-stage" class="lb-stage">
+    <button type="button" id="lb-prev" class="nav prev" aria-label="Foto precedente">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </button>
+    <img id="lb-img" class="lb-img" alt="">
+    <p id="lb-error" class="lb-error" hidden>Immagine non disponibile.</p>
+    <button type="button" id="lb-next" class="nav next" aria-label="Foto successiva">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+    </button>
+  </div>
+  <div class="lb-bottom">
+    <button type="button" id="lb-pick" class="btn lb-pick" aria-pressed="false" title="Scorciatoia: Spazio oppure S">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>
+      <span id="lb-pick-label">Seleziona</span>
+    </button>
+    <label class="lb-note">
+      <span>Nota / richiesta di ritocco</span>
+      <textarea id="lb-note" maxlength="500" rows="2" placeholder="Es. togliere il cavo a destra"></textarea>
+    </label>
+  </div>
+</div>
+
+<div id="export-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="export-title" hidden>
+  <div class="modal-card">
+    <h2 id="export-title">Invia la tua selezione</h2>
+    <p id="export-summary"></p>
+    <label class="field">Nome cliente (facoltativo)
+      <input id="client-name" type="text" maxlength="80" autocomplete="name">
+    </label>
+    <div class="modal-actions">
+      <button type="button" id="btn-download" class="btn btn-primary">Scarica selezione (.json)</button>
+      <button type="button" id="btn-copy" class="btn">Copia riepilogo negli appunti</button>
+      <button type="button" id="btn-export-close" class="btn btn-ghost">Chiudi</button>
+    </div>
+    <p id="export-status" class="status" role="status" aria-live="polite"></p>
+    <textarea id="export-fallback" class="fallback" rows="6" readonly hidden aria-label="Riepilogo da copiare"></textarea>
+    <p class="hint">Dopo il download, invia il file .json al tuo fotografo. Se il download non parte (succede spesso dentro WhatsApp o Mail), usa «Copia riepilogo» oppure apri questa pagina in Chrome o Safari.</p>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<textarea id="copy-buffer" class="copy-buffer" tabindex="-1" aria-hidden="true"></textarea>
+
+<script id="selecta-data" type="application/json">__SELECTA_PAYLOAD__</script>
+<script>
+(function () {
+  'use strict';
+
+  const MAX_NOTE = 500;
+  const SWIPE_MIN_PX = 50;
+  const TOAST_MS = 5000;
+  const SAVE_DELAY_MS = 250;
+  const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+
+  const ICON_CHECK = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg>';
+  const ICON_NOTE = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16v4z"></path></svg>';
+
+  const $ = (id) => document.getElementById(id);
+
+  function loadData() {
+    try {
+      const parsed = JSON.parse($('selecta-data').textContent);
+      if (!parsed || typeof parsed.projectId !== 'string' || !Array.isArray(parsed.shots)) return null;
+      return parsed;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const DATA = loadData();
+  if (!DATA) {
+    $('fatal').hidden = false;
+    $('topbar').hidden = true;
+    return;
+  }
+
+  const SOFT_LIMIT = Number.isInteger(DATA.softLimit) && DATA.softLimit > 0 ? DATA.softLimit : 0;
+  const STORAGE_KEY = 'selecta_sel_' + DATA.projectId;
+
+  const els = {
+    title: $('title'),
+    counter: $('counter'),
+    counterWrap: $('counter-wrap'),
+    limitNote: $('limit-note'),
+    grid: $('grid'),
+    empty: $('empty'),
+    zipBanner: $('zip-banner'),
+    storageBanner: $('storage-banner'),
+    toast: $('toast'),
+    importInput: $('import-input'),
+    lightbox: $('lightbox'),
+    lbStage: $('lb-stage'),
+    lbImg: $('lb-img'),
+    lbError: $('lb-error'),
+    lbCounter: $('lb-counter'),
+    lbName: $('lb-name'),
+    lbPrev: $('lb-prev'),
+    lbNext: $('lb-next'),
+    lbClose: $('lb-close'),
+    lbPick: $('lb-pick'),
+    lbPickLabel: $('lb-pick-label'),
+    lbNote: $('lb-note'),
+    exportModal: $('export-modal'),
+    exportSummary: $('export-summary'),
+    exportStatus: $('export-status'),
+    exportFallback: $('export-fallback'),
+    clientName: $('client-name'),
+    btnDownload: $('btn-download'),
+    btnCopy: $('btn-copy'),
+    copyBuffer: $('copy-buffer')
+  };
+
+  const state = {
+    items: [],
+    byId: new Map(),
+    filter: 'all',
+    clientName: '',
+    storageOk: true,
+    lbIds: [],
+    lbIndex: -1,
+    lastFocus: null,
+    zipWarned: false
+  };
+
+  let saveTimer = null;
+  let toastTimer = null;
+  let touchStart = null;
+
+  function pad(n) {
+    return String(n).padStart(4, '0');
+  }
+  function gridSrc(item) {
+    return './grid/' + pad(item.seq) + '.jpg';
+  }
+  function viewSrc(item) {
+    return './view/' + pad(item.seq) + '.jpg';
+  }
+  function hasNote(item) {
+    return item.note.trim().length > 0;
+  }
+  function plural(n, one, many) {
+    return n === 1 ? one : many;
+  }
+  function safeFileName(value) {
+    return String(value).replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 64) || 'galleria';
+  }
+
+  /* ---------- Dati ---------- */
+
+  function createItems() {
+    for (const shot of DATA.shots) {
+      if (!shot || typeof shot.shotId !== 'string' || !Number.isInteger(shot.seq) || shot.seq < 1) continue;
+      if (state.byId.has(shot.shotId)) continue;
+      const item = {
+        shotId: shot.shotId,
+        displayName: typeof shot.displayName === 'string' ? shot.displayName : shot.shotId,
+        seq: shot.seq,
+        selected: false,
+        note: '',
+        card: null,
+        thumb: null,
+        pick: null,
+        noteBadge: null
+      };
+      state.items.push(item);
+      state.byId.set(item.shotId, item);
+    }
+  }
+
+  /* ---------- Persistenza ---------- */
+
+  function setStorageOk(ok) {
+    state.storageOk = ok;
+    els.storageBanner.hidden = ok;
+  }
+
+  function applySaved(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.clientName === 'string') state.clientName = saved.clientName.slice(0, 80);
+    const stored = saved.items && typeof saved.items === 'object' ? saved.items : {};
+    for (const id of Object.keys(stored)) {
+      const item = state.byId.get(id);
+      const entry = stored[id];
+      if (!item || !entry || typeof entry !== 'object') continue;
+      item.selected = entry.s === 1;
+      item.note = typeof entry.n === 'string' ? entry.n.slice(0, MAX_NOTE) : '';
+    }
+  }
+
+  function loadSaved() {
+    let raw = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch (e) {
+      setStorageOk(false);
+      return;
+    }
+    if (!raw) return;
+    try {
+      applySaved(JSON.parse(raw));
+    } catch (e) {
+      // Dati salvati non leggibili: si riparte da una selezione vuota.
+    }
+  }
+
+  function probeStorage() {
+    try {
+      const key = STORAGE_KEY + ':probe';
+      window.localStorage.setItem(key, '1');
+      window.localStorage.removeItem(key);
+    } catch (e) {
+      setStorageOk(false);
+    }
+  }
+
+  function saveNow() {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    const items = {};
+    for (const item of state.items) {
+      if (item.selected || item.note.length > 0) {
+        items[item.shotId] = { s: item.selected ? 1 : 0, n: item.note };
+      }
+    }
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, clientName: state.clientName, items: items }));
+      if (!state.storageOk) setStorageOk(true);
+    } catch (e) {
+      setStorageOk(false);
+    }
+  }
+
+  function scheduleSave() {
+    if (saveTimer !== null) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, SAVE_DELAY_MS);
+  }
+
+  /* ---------- Interfaccia della griglia ---------- */
+
+  function isVisible(item) {
+    switch (state.filter) {
+      case 'selected': return item.selected;
+      case 'unselected': return !item.selected;
+      case 'notes': return hasNote(item);
+      default: return true;
+    }
+  }
+
+  function refreshItem(item) {
+    item.card.classList.toggle('is-selected', item.selected);
+    item.pick.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
+    item.pick.setAttribute('aria-label', (item.selected ? 'Deseleziona ' : 'Seleziona ') + item.displayName);
+    item.noteBadge.hidden = !hasNote(item);
+  }
+
+  function updateCounts() {
+    const total = state.items.length;
+    let selected = 0;
+    let notes = 0;
+    for (const item of state.items) {
+      if (item.selected) selected += 1;
+      if (hasNote(item)) notes += 1;
+    }
+    $('count-all').textContent = String(total);
+    $('count-selected').textContent = String(selected);
+    $('count-unselected').textContent = String(total - selected);
+    $('count-notes').textContent = String(notes);
+
+    els.counter.textContent = SOFT_LIMIT > 0 ? 'Selezionate: ' + selected + ' / ' + SOFT_LIMIT : 'Selezionate: ' + selected;
+    const over = SOFT_LIMIT > 0 && selected > SOFT_LIMIT;
+    els.counterWrap.classList.toggle('is-over', over);
+    els.limitNote.hidden = !over;
+    if (over) {
+      const extra = selected - SOFT_LIMIT;
+      els.limitNote.textContent = 'Hai superato di ' + extra + ' ' + plural(extra, 'scatto', 'scatti') +
+        ' il numero consigliato (' + SOFT_LIMIT + '). Puoi continuare a selezionare: è solo un promemoria.';
+    }
+  }
+
+  function applyFilter() {
+    let visibleCount = 0;
+    for (const item of state.items) {
+      const show = isVisible(item);
+      item.card.hidden = !show;
+      if (show) visibleCount += 1;
+    }
+    els.empty.hidden = visibleCount !== 0;
+    if (visibleCount === 0) {
+      const messages = {
+        all: 'Nessuna foto nella galleria.',
+        selected: 'Non hai ancora selezionato nessuna foto.',
+        unselected: 'Hai selezionato tutte le foto.',
+        notes: 'Non hai ancora scritto nessuna nota.'
+      };
+      els.empty.textContent = messages[state.filter] || messages.all;
+    }
+  }
+
+  function onImageError(thumb) {
+    if (thumb) thumb.classList.add('is-broken');
+    if (!state.zipWarned) {
+      state.zipWarned = true;
+      els.zipBanner.hidden = false;
+    }
+  }
+
+  function buildCard(item, index) {
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.dataset.id = item.shotId;
+
+    const media = document.createElement('div');
+    media.className = 'media';
+
+    const thumb = document.createElement('button');
+    thumb.type = 'button';
+    thumb.className = 'thumb';
+    thumb.setAttribute('aria-label', 'Apri ' + item.displayName);
+
+    const img = new Image();
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.alt = '';
+    img.addEventListener('error', function () { onImageError(thumb); });
+    img.src = gridSrc(item);
+    thumb.appendChild(img);
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'pick';
+    pick.insertAdjacentHTML('afterbegin', ICON_CHECK);
+
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = '#' + (index + 1);
+
+    const noteBadge = document.createElement('span');
+    noteBadge.className = 'note-badge';
+    noteBadge.insertAdjacentHTML('afterbegin', ICON_NOTE);
+    noteBadge.appendChild(document.createTextNode(' Nota'));
+
+    media.append(thumb, pick, num, noteBadge);
+
+    const cap = document.createElement('div');
+    cap.className = 'cap';
+    cap.textContent = item.displayName;
+    cap.title = item.displayName;
+
+    card.append(media, cap);
+    item.card = card;
+    item.thumb = thumb;
+    item.pick = pick;
+    item.noteBadge = noteBadge;
+    refreshItem(item);
+    return card;
+  }
+
+  function buildGrid() {
+    const fragment = document.createDocumentFragment();
+    state.items.forEach(function (item, index) {
+      fragment.appendChild(buildCard(item, index));
+    });
+    els.grid.replaceChildren(fragment);
+  }
+
+  function setSelected(item, value) {
+    if (item.selected === value) return;
+    item.selected = value;
+    refreshItem(item);
+    updateCounts();
+    if (state.filter === 'selected' || state.filter === 'unselected') applyFilter();
+    if (isLightboxOpen() && currentLbItem() === item) refreshLightboxControls(item);
+    scheduleSave();
+  }
+
+  function showToast(message) {
+    els.toast.textContent = message;
+    els.toast.hidden = false;
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { els.toast.hidden = true; }, TOAST_MS);
+  }
+
+  /* ---------- Lightbox ---------- */
+
+  function isLightboxOpen() {
+    return !els.lightbox.hidden;
+  }
+
+  function currentLbItem() {
+    return state.byId.get(state.lbIds[state.lbIndex]) || null;
+  }
+
+  function refreshLightboxControls(item) {
+    els.lbPick.classList.toggle('is-selected', item.selected);
+    els.lbPick.setAttribute('aria-pressed', item.selected ? 'true' : 'false');
+    els.lbPickLabel.textContent = item.selected ? 'Selezionata' : 'Seleziona';
+  }
+
+  function preloadView(index) {
+    const id = state.lbIds[index];
+    const item = id ? state.byId.get(id) : null;
+    if (item) {
+      const probe = new Image();
+      probe.src = viewSrc(item);
+    }
+  }
+
+  function showLightboxItem() {
+    const item = currentLbItem();
+    if (!item) return;
+    els.lbCounter.textContent = (state.lbIndex + 1) + ' / ' + state.lbIds.length;
+    els.lbName.textContent = item.displayName;
+    els.lbError.hidden = true;
+    els.lbImg.hidden = false;
+    els.lbImg.alt = item.displayName;
+    els.lbImg.src = viewSrc(item);
+    els.lbNote.value = item.note;
+    els.lbPrev.disabled = state.lbIndex <= 0;
+    els.lbNext.disabled = state.lbIndex >= state.lbIds.length - 1;
+    refreshLightboxControls(item);
+    preloadView(state.lbIndex + 1);
+    preloadView(state.lbIndex - 1);
+  }
+
+  function openLightbox(shotId, trigger) {
+    state.lbIds = state.items.filter(isVisible).map(function (item) { return item.shotId; });
+    state.lbIndex = state.lbIds.indexOf(shotId);
+    if (state.lbIndex < 0) return;
+    state.lastFocus = trigger || document.activeElement;
+    els.lightbox.hidden = false;
+    document.body.classList.add('modal-open');
+    showLightboxItem();
+    els.lbClose.focus();
+  }
+
+  function closeLightbox() {
+    if (!isLightboxOpen()) return;
+    const item = currentLbItem();
+    els.lightbox.hidden = true;
+    els.lbImg.removeAttribute('src');
+    document.body.classList.remove('modal-open');
+    saveNow();
+    applyFilter();
+    if (item && !item.card.hidden) {
+      item.thumb.focus({ preventScroll: true });
+      item.card.scrollIntoView({ block: 'nearest' });
+    } else if (state.lastFocus && typeof state.lastFocus.focus === 'function') {
+      state.lastFocus.focus();
+    }
+  }
+
+  function stepLightbox(delta) {
+    const next = state.lbIndex + delta;
+    if (next < 0 || next >= state.lbIds.length) return;
+    state.lbIndex = next;
+    showLightboxItem();
+  }
+
+  function trapFocus(event, container) {
+    const nodes = Array.from(container.querySelectorAll('button, textarea, input, a[href]')).filter(function (node) {
+      return !node.disabled && node.getClientRects().length > 0;
+    });
+    if (nodes.length === 0) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (!container.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    } else if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /* ---------- Esportazione ---------- */
+
+  function selectedCount() {
+    let n = 0;
+    for (const item of state.items) if (item.selected) n += 1;
+    return n;
+  }
+
+  function buildExport() {
+    const selections = [];
+    for (const item of state.items) {
+      const note = item.note.trim();
+      if (item.selected || note.length > 0) {
+        selections.push({ shotId: item.shotId, displayName: item.displayName, selected: item.selected, note: note });
+      }
+    }
+    return {
+      version: 1,
+      projectId: DATA.projectId,
+      title: typeof DATA.title === 'string' ? DATA.title : '',
+      clientName: state.clientName.trim(),
+      exportedAt: new Date().toISOString(),
+      selectedCount: selectedCount(),
+      selections: selections
+    };
+  }
+
+  function buildSummaryText(payload) {
+    const lines = [];
+    lines.push('Selezione foto: ' + payload.title);
+    if (payload.clientName) lines.push('Cliente: ' + payload.clientName);
+    lines.push('Data: ' + new Date(payload.exportedAt).toLocaleString('it-IT'));
+    lines.push('Foto selezionate: ' + payload.selectedCount);
+    lines.push('');
+    const chosen = payload.selections.filter(function (s) { return s.selected; });
+    for (const s of chosen) lines.push('- ' + s.displayName + (s.note ? ' | Nota: ' + s.note : ''));
+    const extraNotes = payload.selections.filter(function (s) { return !s.selected; });
+    if (extraNotes.length > 0) {
+      lines.push('');
+      lines.push('Note su foto non selezionate:');
+      for (const s of extraNotes) lines.push('- ' + s.displayName + ' | Nota: ' + s.note);
+    }
+    lines.push('');
+    lines.push('--- DATI SELEZIONE (JSON) ---');
+    lines.push(JSON.stringify(payload));
+    lines.push('--- FINE ---');
+    return lines.join('\n');
+  }
+
+  function setExportStatus(message) {
+    els.exportStatus.textContent = message;
+  }
+
+  function openExport() {
+    saveNow();
+    const payload = buildExport();
+    const withNotes = payload.selections.filter(function (s) { return s.note.length > 0; }).length;
+    const notesOnly = payload.selections.filter(function (s) { return !s.selected; }).length;
+    const empty = payload.selections.length === 0;
+
+    if (empty) {
+      els.exportSummary.textContent = 'Non hai ancora selezionato nessuna foto: scegli almeno uno scatto prima di inviare.';
+    } else {
+      let text = payload.selectedCount + ' ' + plural(payload.selectedCount, 'foto selezionata', 'foto selezionate');
+      if (withNotes > 0) text += ', ' + withNotes + ' ' + plural(withNotes, 'nota di ritocco', 'note di ritocco');
+      if (notesOnly > 0) text += ' (' + notesOnly + ' ' + plural(notesOnly, 'nota riguarda', 'note riguardano') + ' foto non selezionate)';
+      els.exportSummary.textContent = text + '.';
+    }
+
+    els.btnDownload.disabled = empty;
+    els.btnCopy.disabled = empty;
+    els.clientName.value = state.clientName;
+    els.exportFallback.hidden = true;
+    setExportStatus('');
+    state.lastFocus = document.activeElement;
+    els.exportModal.hidden = false;
+    document.body.classList.add('modal-open');
+    (empty ? $('btn-export-close') : els.btnDownload).focus();
+  }
+
+  function closeExport() {
+    els.exportModal.hidden = true;
+    if (els.lightbox.hidden) document.body.classList.remove('modal-open');
+    if (state.lastFocus && typeof state.lastFocus.focus === 'function') state.lastFocus.focus();
+  }
+
+  function downloadJson() {
+    saveNow();
+    const payload = buildExport();
+    if (payload.selections.length === 0) return;
+    try {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'selezione_' + safeFileName(DATA.projectId) + '.json';
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 10000);
+      setExportStatus('Download avviato. Se non vedi il file, usa «Copia riepilogo negli appunti».');
+    } catch (e) {
+      setExportStatus('Il download non è disponibile in questo browser. Usa «Copia riepilogo negli appunti».');
+    }
+  }
+
+  function legacyCopy(text) {
+    try {
+      els.copyBuffer.value = text;
+      els.copyBuffer.select();
+      els.copyBuffer.setSelectionRange(0, text.length);
+      const ok = document.execCommand('copy');
+      els.copyBuffer.blur();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function copySummary() {
+    saveNow();
+    const payload = buildExport();
+    if (payload.selections.length === 0) return;
+    const text = buildSummaryText(payload);
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (e) {
+      copied = false;
+    }
+    if (!copied) copied = legacyCopy(text);
+
+    if (copied) {
+      els.exportFallback.hidden = true;
+      setExportStatus('Riepilogo copiato. Incollalo in un messaggio o in una mail al tuo fotografo.');
+    } else {
+      els.exportFallback.hidden = false;
+      els.exportFallback.value = text;
+      els.exportFallback.focus();
+      els.exportFallback.select();
+      setExportStatus('Copia automatica non disponibile: seleziona il testo qui sotto e copialo a mano.');
+    }
+  }
+
+  /* ---------- Importazione di una selezione precedente ---------- */
+
+  function importText(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      showToast('Il file non è un JSON valido.');
+      return;
+    }
+    if (!data || data.version !== 1 || !Array.isArray(data.selections)) {
+      showToast('Il file non è una selezione di Selecta.');
+      return;
+    }
+    if (data.projectId !== DATA.projectId) {
+      showToast('Questo file appartiene a un altro progetto.');
+      return;
+    }
+
+    for (const item of state.items) {
+      item.selected = false;
+      item.note = '';
+    }
+    let applied = 0;
+    let skipped = 0;
+    for (const entry of data.selections) {
+      const item = entry && typeof entry.shotId === 'string' ? state.byId.get(entry.shotId) : null;
+      if (!item) {
+        skipped += 1;
+        continue;
+      }
+      item.selected = entry.selected !== false;
+      item.note = typeof entry.note === 'string' ? entry.note.slice(0, MAX_NOTE) : '';
+      applied += 1;
+    }
+    if (typeof data.clientName === 'string' && state.clientName === '') {
+      state.clientName = data.clientName.slice(0, 80);
+    }
+
+    for (const item of state.items) refreshItem(item);
+    updateCounts();
+    applyFilter();
+    saveNow();
+
+    let message = 'Selezione importata: ' + selectedCount() + ' ' + plural(selectedCount(), 'foto selezionata', 'foto selezionate') + '.';
+    if (skipped > 0) message += ' ' + skipped + ' ' + plural(skipped, 'voce ignorata', 'voci ignorate') + ' perché non presenti in questa galleria.';
+    if (applied === 0) message = 'Nessuna voce del file corrisponde a questa galleria.';
+    showToast(message);
+  }
+
+  function handleImportFile() {
+    const file = els.importInput.files && els.importInput.files[0];
+    if (!file) return;
+    if (file.size > MAX_IMPORT_BYTES) {
+      showToast('Il file è troppo grande per essere una selezione.');
+      els.importInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = function () { importText(String(reader.result)); };
+    reader.onerror = function () { showToast('Impossibile leggere il file.'); };
+    reader.readAsText(file);
+    els.importInput.value = '';
+  }
+
+  /* ---------- Eventi ---------- */
+
+  els.grid.addEventListener('click', function (event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const card = target.closest('.card');
+    if (!card) return;
+    const item = state.byId.get(card.dataset.id);
+    if (!item) return;
+    if (target.closest('.pick')) {
+      setSelected(item, !item.selected);
+    } else if (target.closest('.thumb')) {
+      openLightbox(item.shotId, item.thumb);
+    }
+  });
+
+  for (const chip of document.querySelectorAll('.chip')) {
+    chip.addEventListener('click', function () {
+      state.filter = chip.dataset.filter;
+      for (const other of document.querySelectorAll('.chip')) {
+        other.setAttribute('aria-pressed', other === chip ? 'true' : 'false');
+      }
+      applyFilter();
+      window.scrollTo(0, 0);
+    });
+  }
+
+  els.lbClose.addEventListener('click', closeLightbox);
+  els.lbPrev.addEventListener('click', function () { stepLightbox(-1); });
+  els.lbNext.addEventListener('click', function () { stepLightbox(1); });
+  els.lbPick.addEventListener('click', function () {
+    const item = currentLbItem();
+    if (item) setSelected(item, !item.selected);
+  });
+  els.lbNote.addEventListener('input', function () {
+    const item = currentLbItem();
+    if (!item) return;
+    item.note = els.lbNote.value.slice(0, MAX_NOTE);
+    refreshItem(item);
+    updateCounts();
+    scheduleSave();
+  });
+  els.lbImg.addEventListener('error', function () {
+    if (!els.lbImg.getAttribute('src')) return;
+    els.lbImg.hidden = true;
+    els.lbError.hidden = false;
+    onImageError(null);
+  });
+  els.lbImg.addEventListener('load', function () {
+    els.lbError.hidden = true;
+    els.lbImg.hidden = false;
+  });
+
+  els.lbStage.addEventListener('touchstart', function (event) {
+    if (event.touches.length !== 1) {
+      touchStart = null;
+      return;
+    }
+    touchStart = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+  }, { passive: true });
+  els.lbStage.addEventListener('touchend', function (event) {
+    if (!touchStart || event.changedTouches.length === 0) return;
+    const dx = event.changedTouches[0].clientX - touchStart.x;
+    const dy = event.changedTouches[0].clientY - touchStart.y;
+    touchStart = null;
+    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      stepLightbox(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  document.addEventListener('keydown', function (event) {
+    if (!els.exportModal.hidden) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeExport();
+      } else if (event.key === 'Tab') {
+        trapFocus(event, els.exportModal);
+      }
+      return;
+    }
+    if (!isLightboxOpen()) return;
+
+    const tag = event.target && event.target.tagName;
+    const typing = tag === 'TEXTAREA' || tag === 'INPUT';
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeLightbox();
+      return;
+    }
+    if (event.key === 'Tab') {
+      trapFocus(event, els.lightbox);
+      return;
+    }
+    if (typing) return;
+
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepLightbox(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepLightbox(1);
+    } else if (event.key === ' ' || event.code === 'Space' || event.key === 's' || event.key === 'S') {
+      event.preventDefault();
+      const item = currentLbItem();
+      if (item) setSelected(item, !item.selected);
+    }
+  });
+
+  // Evita che Spazio rilasciato su un pulsante a fuoco lo "clicchi" una seconda volta.
+  document.addEventListener('keyup', function (event) {
+    if (!isLightboxOpen()) return;
+    const tag = event.target && event.target.tagName;
+    if ((event.key === ' ' || event.code === 'Space') && tag !== 'TEXTAREA' && tag !== 'INPUT') {
+      event.preventDefault();
+    }
+  });
+
+  $('btn-export').addEventListener('click', openExport);
+  $('btn-export-close').addEventListener('click', closeExport);
+  els.btnDownload.addEventListener('click', downloadJson);
+  els.btnCopy.addEventListener('click', copySummary);
+  els.clientName.addEventListener('input', function () {
+    state.clientName = els.clientName.value.slice(0, 80);
+    scheduleSave();
+  });
+  els.exportModal.addEventListener('click', function (event) {
+    if (event.target === els.exportModal) closeExport();
+  });
+
+  $('btn-import').addEventListener('click', function () { els.importInput.click(); });
+  els.importInput.addEventListener('change', handleImportFile);
+  $('zip-dismiss').addEventListener('click', function () { els.zipBanner.hidden = true; });
+
+  window.addEventListener('pagehide', saveNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') saveNow();
+  });
+  window.addEventListener('beforeunload', function (event) {
+    if (state.storageOk) return;
+    const anything = state.items.some(function (item) { return item.selected || item.note.length > 0; });
+    if (anything) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  });
+
+  /* ---------- Avvio ---------- */
+
+  const projectTitle = typeof DATA.title === 'string' && DATA.title.trim() ? DATA.title.trim() : 'Provini';
+  els.title.textContent = projectTitle;
+  document.title = projectTitle;
+
+  createItems();
+  loadSaved();
+  probeStorage();
+  buildGrid();
+  updateCounts();
+  applyFilter();
+})();
+</script>
+</body>
+</html>

@@ -444,7 +444,7 @@ function showBatchResult(res) {
     const errors = res.failed > 0 ? ` · errori: ${errorSummary(res.errors)}` : '';
     batchText.textContent =
       `Completato in ${formatDuration(res.durationMs)}: ${res.succeeded} scatti elaborati su ${res.total}${errors}. ` +
-      'Creati .provini/grid, .provini/view e .provini/manifest.json.';
+      'Creati .provini/grid, .provini/view, .provini/manifest.json e .provini/index.html.';
   }
 }
 

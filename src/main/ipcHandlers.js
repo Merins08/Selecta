@@ -14,6 +14,7 @@ const { PreviewError } = require('./previewResolver');
 const { processShot, normalizeOpacity, ProcessError } = require('./imageProcessor');
 const { JobRunner, JobError } = require('./jobRunner');
 const { ManifestManager, ManifestError } = require('./manifestManager');
+const { buildClientGallery, GalleryError } = require('./galleryBuilder');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
@@ -587,9 +588,12 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         throw new IpcError(err instanceof JobError ? err.code : 'INTERNAL_ERROR');
       }
 
-      // Il manifest si scrive solo a job completato; se ne esiste uno valido si conservano projectId e createdAt.
+      // Manifest e index.html del viewer si scrivono solo a job completato.
+      // Se esiste un manifest valido si conservano projectId e createdAt.
       let manifestWritten = false;
+      let galleryIndexCreated = false;
       if (summary.status === 'completed') {
+        let writtenManifest;
         try {
           const manager = new ManifestManager(outputRoot);
           let previous = null;
@@ -606,10 +610,17 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
             settings: { softLimit, watermarkEnabled: Boolean(logoBuffer), watermarkOpacity: opacity },
             results: summary.results
           });
-          await manager.write(manifest);
+          writtenManifest = await manager.write(manifest);
           manifestWritten = true;
         } catch (err) {
           throw new IpcError(err instanceof ManifestError ? err.code : 'MANIFEST_WRITE_FAILED');
+        }
+
+        try {
+          await buildClientGallery({ outputRoot, manifest: writtenManifest });
+          galleryIndexCreated = true;
+        } catch (err) {
+          throw new IpcError(err instanceof GalleryError ? err.code : 'GALLERY_BUILD_FAILED');
         }
       }
 
@@ -626,7 +637,8 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         canceled: summary.status === 'canceled',
         watermark: Boolean(logoBuffer),
         concurrency: JOB_CONCURRENCY,
-        manifestOk: manifestWritten
+        manifestOk: manifestWritten,
+        galleryOk: galleryIndexCreated
       };
 
       return {
@@ -639,6 +651,7 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
           failed: summary.failed,
           warnings: summary.warnings,
           errors: summary.errors,
+          galleryIndexCreated,
           durationMs: summary.durationMs
         },
         metrics

@@ -2,6 +2,7 @@
 
 const path = require('node:path');
 const fsp = require('node:fs/promises');
+const { constants: fsConstants } = require('node:fs');
 const { app } = require('electron');
 const sharp = require('sharp');
 const { exiftool } = require('exiftool-vendored');
@@ -10,13 +11,19 @@ const { GrantError } = require('./grantRegistry');
 const { StandardTreeAdapter } = require('./ingestAdapter');
 const { ScanError } = require('./scanner');
 const { PreviewError } = require('./previewResolver');
-const { processShot, ProcessError } = require('./imageProcessor');
+const { processShot, normalizeOpacity, ProcessError } = require('./imageProcessor');
+const { JobRunner, JobError } = require('./jobRunner');
+const { ManifestManager, ManifestError } = require('./manifestManager');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
 const MAX_SCAN_SOURCES = 16;
 const MAX_LOGO_BYTES = 10 * 1024 * 1024;
 const TEST_MAX_ATTEMPTS = 25;
+const JOB_CONCURRENCY = 3;
+const MAX_TITLE_LENGTH = 120;
+const MAX_SOFT_LIMIT = 100000;
+const JOB_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 
 const FILE_FILTERS = {
   logo: { name: 'Logo PNG', extensions: ['png'] },
@@ -45,6 +52,7 @@ function isPlainObject(value) {
  * sourceId stabile e deterministico, derivato dal nome della cartella (NFC, senza accenti,
  * minuscolo). In caso di nomi uguali aggiunge un suffisso numerico. NON deriva dal grantId,
  * che cambia a ogni sessione: gli shotId devono restare identici tra una sessione e l'altra.
+ * Dal Giorno 5 il sourceId usato viene salvato nel manifest del progetto.
  */
 function uniqueSourceId(label, used) {
   const base =
@@ -97,6 +105,23 @@ function parseGrantList(value) {
   return value;
 }
 
+function sanitizeTitle(value) {
+  if (value === undefined || value === null) return 'Provini';
+  if (typeof value !== 'string') throw new IpcError('INVALID_PAYLOAD');
+  const clean = value
+    .normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, MAX_TITLE_LENGTH);
+  return clean || 'Provini';
+}
+
+function parseSoftLimit(value) {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new IpcError('INVALID_PAYLOAD');
+  return Math.min(MAX_SOFT_LIMIT, Math.max(0, Math.trunc(value)));
+}
+
 async function runHealthCheck() {
   try {
     const sharpVersions = sharp.versions;
@@ -147,6 +172,8 @@ async function runHealthCheck() {
  */
 function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter }) {
   const adapter = ingestAdapter || new StandardTreeAdapter();
+  let jobBusy = false;
+  let activeRunner = null;
 
   /**
    * Wrapper comune: verifica del mittente, misura della durata, logging privacy-safe
@@ -245,6 +272,40 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     return buffer;
   }
 
+  /** Cartella di output: directory esistente e scrivibile, autorizzata tramite grant. */
+  async function resolveOutputDir(grantId) {
+    let absPath;
+    try {
+      absPath = grantRegistry.resolve(grantId, { kind: 'directory' });
+    } catch (err) {
+      throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+    }
+    try {
+      const st = await fsp.stat(absPath);
+      if (!st.isDirectory()) {
+        throw new IpcError('OUTPUT_NOT_WRITABLE');
+      }
+      await fsp.access(absPath, fsConstants.W_OK);
+    } catch (err) {
+      throw err instanceof IpcError ? err : new IpcError('OUTPUT_NOT_WRITABLE');
+    }
+    return absPath;
+  }
+
+  function forwardProgress(p) {
+    const win = getWindow();
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send('job:progress', {
+      jobId: p.jobId,
+      processed: p.processed,
+      total: p.total,
+      failed: p.failed,
+      currentDisplayName: p.currentDisplayName,
+      percent: p.percent,
+      etaMs: p.etaMs
+    });
+  }
+
   handle('system:healthCheck', 'SYSTEM_HEALTHCHECK', async () => {
     const result = await runHealthCheck();
     if (!result.ok) {
@@ -258,7 +319,9 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
       throw new IpcError('INVALID_PAYLOAD');
     }
     const multi = Boolean(payload && payload.multi === true);
-    const properties = multi ? ['openDirectory', 'multiSelections'] : ['openDirectory'];
+    const properties = multi
+      ? ['openDirectory', 'multiSelections', 'createDirectory']
+      : ['openDirectory', 'createDirectory'];
 
     const win = getWindow();
     const picked = win
@@ -469,6 +532,130 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         // La pulizia della cartella temporanea non deve mascherare il risultato.
       }
     }
+  });
+
+  handle('job:generateGallery', 'JOB_GENERATE_GALLERY', async (payload) => {
+    if (!isPlainObject(payload)) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const grantIds = parseGrantList(payload.sourceGrants);
+    if (typeof payload.outputGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    if (payload.logoGrantId !== undefined && payload.logoGrantId !== null && typeof payload.logoGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    if (
+      payload.opacity !== undefined &&
+      payload.opacity !== null &&
+      (typeof payload.opacity !== 'number' || !Number.isFinite(payload.opacity))
+    ) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const title = sanitizeTitle(payload.title);
+    const softLimit = parseSoftLimit(payload.softLimit);
+    const opacity = normalizeOpacity(payload.opacity);
+
+    if (jobBusy) {
+      throw new IpcError('JOB_ALREADY_RUNNING');
+    }
+    jobBusy = true;
+
+    let runner = null;
+    try {
+      const outputRoot = await resolveOutputDir(payload.outputGrantId);
+      const sources = await resolveSources(grantIds);
+      const logoBuffer = payload.logoGrantId ? await loadLogo(payload.logoGrantId) : null;
+
+      const scan = await runScan(sources, true);
+      if (scan.shots.length === 0) {
+        throw new IpcError('NO_SHOTS_FOUND');
+      }
+
+      runner = new JobRunner({ concurrency: JOB_CONCURRENCY });
+      runner.on('progress', forwardProgress);
+      activeRunner = runner;
+
+      let summary;
+      try {
+        summary = await runner.run({
+          shots: scan.shots,
+          outputRoot,
+          watermark: logoBuffer ? { logoBuffer, opacity } : undefined
+        });
+      } catch (err) {
+        throw new IpcError(err instanceof JobError ? err.code : 'INTERNAL_ERROR');
+      }
+
+      // Il manifest si scrive solo a job completato; se ne esiste uno valido si conservano projectId e createdAt.
+      let manifestWritten = false;
+      if (summary.status === 'completed') {
+        try {
+          const manager = new ManifestManager(outputRoot);
+          let previous = null;
+          try {
+            previous = await manager.read();
+          } catch {
+            previous = null;
+          }
+          const manifest = ManifestManager.build({
+            projectId: previous ? previous.projectId : undefined,
+            createdAt: previous ? previous.createdAt : undefined,
+            title,
+            sources: sources.map(({ sourceId, label }) => ({ sourceId, label })),
+            settings: { softLimit, watermarkEnabled: Boolean(logoBuffer), watermarkOpacity: opacity },
+            results: summary.results
+          });
+          await manager.write(manifest);
+          manifestWritten = true;
+        } catch (err) {
+          throw new IpcError(err instanceof ManifestError ? err.code : 'MANIFEST_WRITE_FAILED');
+        }
+      }
+
+      const previewUnavailable = summary.errors.filter((e) => e.code === 'PREVIEW_UNAVAILABLE').length;
+      const metrics = {
+        sources: sources.length,
+        total: summary.total,
+        processed: summary.processed,
+        succeeded: summary.succeeded,
+        failed: summary.failed,
+        previewUnavail: previewUnavailable,
+        otherErrors: summary.failed - previewUnavailable,
+        warnings: summary.warnings.length,
+        canceled: summary.status === 'canceled',
+        watermark: Boolean(logoBuffer),
+        concurrency: JOB_CONCURRENCY,
+        manifestOk: manifestWritten
+      };
+
+      return {
+        result: {
+          jobId: summary.jobId,
+          status: summary.status,
+          total: summary.total,
+          processed: summary.processed,
+          succeeded: summary.succeeded,
+          failed: summary.failed,
+          warnings: summary.warnings,
+          errors: summary.errors,
+          durationMs: summary.durationMs
+        },
+        metrics
+      };
+    } finally {
+      if (runner) runner.removeAllListeners();
+      activeRunner = null;
+      jobBusy = false;
+    }
+  });
+
+  handle('job:cancel', 'JOB_CANCEL', async (payload) => {
+    if (!isPlainObject(payload) || typeof payload.jobId !== 'string' || !JOB_ID_PATTERN.test(payload.jobId)) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const canceled = activeRunner ? activeRunner.cancel(payload.jobId) : false;
+    return { result: { canceled }, metrics: { canceled } };
   });
 }
 

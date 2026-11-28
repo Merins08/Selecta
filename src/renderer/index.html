@@ -10,7 +10,7 @@
 <body>
   <main class="card">
     <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica di IPC, moduli nativi, autorizzazione dei percorsi, scansione ed elaborazione immagini.</p>
+    <p class="subtitle">Verifica di IPC, moduli nativi, percorsi autorizzati, scansione, elaborazione e batch.</p>
 
     <section class="panel">
       <h2>1. Backend &amp; Moduli Nativi</h2>
@@ -82,6 +82,43 @@
           <figcaption id="cap-view"></figcaption>
         </figure>
       </div>
+    </section>
+
+    <section class="panel">
+      <h2>5. Batch (JobRunner + manifest)</h2>
+      <p class="hint">Sorgenti: le cartelle autorizzate nella sezione 2. Logo: l'ultimo PNG autorizzato.</p>
+
+      <div class="row">
+        <button id="btn-output" type="button" class="secondary">Cartella di Output…</button>
+        <code id="batch-output-label">nessuna</code>
+      </div>
+
+      <div class="row fields">
+        <label class="field">Titolo
+          <input id="batch-title" type="text" maxlength="120" placeholder="Provini">
+        </label>
+        <label class="field">Limite soft
+          <input id="batch-soft-limit" type="number" min="0" max="100000" value="30">
+        </label>
+        <label class="field">Opacità logo
+          <input id="batch-opacity" type="range" min="10" max="80" value="35">
+          <span id="batch-opacity-value">35%</span>
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="btn-batch-start" type="button" disabled>Avvia Elaborazione Batch</button>
+        <button id="btn-batch-cancel" type="button" class="secondary" disabled>Annulla</button>
+        <span id="batch-status" class="badge badge-idle">Pronto</span>
+      </div>
+
+      <progress id="batch-bar" class="bar" max="100" value="0"></progress>
+      <p id="batch-text" class="hint" aria-live="polite"></p>
+
+      <details id="batch-details" hidden>
+        <summary>Dettaglio risultato</summary>
+        <pre id="batch-result"></pre>
+      </details>
     </section>
   </main>
   <script src="app.js" defer></script>

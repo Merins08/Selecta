@@ -223,4 +223,4 @@ async function processShot(shot, options) {
   }
 }
 
-module.exports = { processShot, orientBuffer, ProcessError, ORIENTATION_STEPS };
+module.exports = { processShot, orientBuffer, normalizeOpacity, ProcessError, ORIENTATION_STEPS };

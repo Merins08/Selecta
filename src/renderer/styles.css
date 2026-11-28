@@ -361,3 +361,48 @@ pre.loading {
   border-color: #3b82f6;
   color: #bfdbfe;
 }
+
+.fields {
+  align-items: flex-end;
+  margin-top: 14px;
+}
+
+.field {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #9aa3ad;
+  font-size: 0.8rem;
+}
+
+.field input[type="text"],
+.field input[type="number"] {
+  padding: 8px 10px;
+  background: #121417;
+  border: 1px solid #2a2e35;
+  border-radius: 8px;
+  color: #f1f3f5;
+  font: inherit;
+}
+
+.field input[type="range"] {
+  accent-color: #3b82f6;
+}
+
+.bar {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin-top: 16px;
+  accent-color: #3b82f6;
+}
+
+details {
+  margin-top: 12px;
+  color: #9aa3ad;
+  font-size: 0.85rem;
+}
+
+details summary {
+  cursor: pointer;
+}

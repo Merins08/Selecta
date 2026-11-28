@@ -59,5 +59,30 @@ contextBridge.exposeInMainWorld('selectaApi', {
       out.opacity = input.opacity;
     }
     return ipcRenderer.invoke('image:testProcess', out);
+  },
+
+  generateGallery: (payload) => {
+    const input = payload && typeof payload === 'object' ? payload : {};
+    const out = {
+      sourceGrants: Array.isArray(input.sourceGrants) ? input.sourceGrants.map(String) : [],
+      outputGrantId: typeof input.outputGrantId === 'string' ? input.outputGrantId : ''
+    };
+    if (typeof input.title === 'string') out.title = input.title;
+    if (typeof input.softLimit === 'number' && Number.isFinite(input.softLimit)) out.softLimit = input.softLimit;
+    if (typeof input.logoGrantId === 'string' && input.logoGrantId.length > 0) out.logoGrantId = input.logoGrantId;
+    if (typeof input.opacity === 'number' && Number.isFinite(input.opacity)) out.opacity = input.opacity;
+    return ipcRenderer.invoke('job:generateGallery', out);
+  },
+
+  cancelJob: (jobId) => ipcRenderer.invoke('job:cancel', { jobId: String(jobId) }),
+
+  // Restituisce la funzione di cleanup che rimuove il listener. Il callback riceve solo il payload.
+  onJobProgress: (callback) => {
+    if (typeof callback !== 'function') {
+      throw new TypeError('callback richiesta');
+    }
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('job:progress', listener);
+    return () => ipcRenderer.removeListener('job:progress', listener);
   }
 });

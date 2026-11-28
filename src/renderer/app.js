@@ -43,10 +43,26 @@ const imgGrid = document.getElementById('img-grid');
 const imgView = document.getElementById('img-view');
 const capGrid = document.getElementById('cap-grid');
 const capView = document.getElementById('cap-view');
+const btnOutput = document.getElementById('btn-output');
+const batchOutputLabel = document.getElementById('batch-output-label');
+const batchTitle = document.getElementById('batch-title');
+const batchSoftLimit = document.getElementById('batch-soft-limit');
+const batchOpacity = document.getElementById('batch-opacity');
+const batchOpacityValue = document.getElementById('batch-opacity-value');
+const btnBatchStart = document.getElementById('btn-batch-start');
+const btnBatchCancel = document.getElementById('btn-batch-cancel');
+const batchStatus = document.getElementById('batch-status');
+const batchBar = document.getElementById('batch-bar');
+const batchText = document.getElementById('batch-text');
+const batchDetails = document.getElementById('batch-details');
+const batchResult = document.getElementById('batch-result');
 
 const allGrants = [];
+let outputGrant = null;
 let scanning = false;
 let processing = false;
+let batchRunning = false;
+let batchJobId = null;
 
 function setPre(el, text, state) {
   el.textContent = text;
@@ -59,6 +75,12 @@ function errorText(err) {
 
 function kb(bytes) {
   return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function formatDuration(ms) {
+  if (ms === null || ms === undefined) return '—';
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`;
 }
 
 /* ---------- 1. Health check ---------- */
@@ -119,6 +141,9 @@ function updateButtons() {
   const count = directoryGrants().length;
   btnScan.disabled = scanning || count === 0;
   btnProcess.disabled = processing || count === 0;
+  btnBatchStart.disabled = batchRunning || count === 0 || outputGrant === null;
+  btnBatchCancel.disabled = !batchRunning || batchJobId === null;
+  btnOutput.disabled = batchRunning;
 
   if (!scanning) {
     scanStatus.className = 'badge badge-idle';
@@ -365,6 +390,111 @@ async function runProcessTest() {
   }
 }
 
+/* ---------- 5. Batch ---------- */
+
+function setBatchBadge(text, tone) {
+  batchStatus.className = `badge badge-${tone}`;
+  batchStatus.textContent = text;
+}
+
+async function pickOutput() {
+  btnOutput.disabled = true;
+  try {
+    const picked = await window.selectaApi.pickFolders(false);
+    if (picked.length > 0 && isGrantSafe(picked[0])) {
+      outputGrant = picked[0];
+      batchOutputLabel.textContent = outputGrant.label;
+    }
+  } catch (err) {
+    setBatchBadge(`Errore: ${errorText(err)}`, 'fail');
+  } finally {
+    btnOutput.disabled = batchRunning;
+    updateButtons();
+  }
+}
+
+function onBatchProgress(p) {
+  batchJobId = p.jobId;
+  batchBar.value = p.percent;
+  const current = p.currentDisplayName ? ` · ${p.currentDisplayName}` : '';
+  batchText.textContent =
+    `${p.processed}/${p.total} scatti (${p.percent}%) · errori: ${p.failed} · ETA ${formatDuration(p.etaMs)}${current}`;
+  updateButtons();
+}
+
+function errorSummary(errors) {
+  const counts = new Map();
+  for (const e of errors) counts.set(e.code, (counts.get(e.code) || 0) + 1);
+  return [...counts.entries()].map(([code, n]) => `${code} ×${n}`).join(', ');
+}
+
+function showBatchResult(res) {
+  batchDetails.hidden = false;
+  batchResult.textContent = JSON.stringify(res, null, 2);
+
+  if (res.status === 'canceled') {
+    setBatchBadge('Annullato', 'busy');
+    batchText.textContent =
+      `Annullato dopo ${res.processed}/${res.total} scatti. Nessun file è stato modificato nella cartella di output.`;
+  } else if (res.status === 'failed') {
+    setBatchBadge('Fallito', 'fail');
+    batchText.textContent = `Nessuno scatto elaborato (${errorSummary(res.errors)}). Nessun file è stato modificato.`;
+  } else {
+    setBatchBadge(res.failed > 0 ? 'Completato con errori' : 'Completato', res.failed > 0 ? 'busy' : 'ok');
+    const errors = res.failed > 0 ? ` · errori: ${errorSummary(res.errors)}` : '';
+    batchText.textContent =
+      `Completato in ${formatDuration(res.durationMs)}: ${res.succeeded} scatti elaborati su ${res.total}${errors}. ` +
+      'Creati .provini/grid, .provini/view e .provini/manifest.json.';
+  }
+}
+
+async function runBatch() {
+  const grantIds = directoryGrants().map((g) => g.grantId);
+  if (batchRunning || grantIds.length === 0 || outputGrant === null) return;
+
+  batchRunning = true;
+  batchJobId = null;
+  batchBar.value = 0;
+  batchDetails.hidden = true;
+  batchText.textContent = '';
+  setBatchBadge('Elaborazione in corso…', 'busy');
+  updateButtons();
+
+  const stopListening = window.selectaApi.onJobProgress(onBatchProgress);
+  try {
+    const payload = {
+      sourceGrants: grantIds,
+      outputGrantId: outputGrant.grantId,
+      softLimit: Number.parseInt(batchSoftLimit.value, 10) || 0,
+      opacity: Number(batchOpacity.value) / 100
+    };
+    const title = batchTitle.value.trim();
+    if (title) payload.title = title;
+    const logo = latestLogoGrant();
+    if (logo) payload.logoGrantId = logo.grantId;
+
+    showBatchResult(await window.selectaApi.generateGallery(payload));
+  } catch (err) {
+    setBatchBadge(`Errore: ${errorText(err)}`, 'fail');
+  } finally {
+    stopListening();
+    batchRunning = false;
+    batchJobId = null;
+    updateButtons();
+  }
+}
+
+async function cancelBatch() {
+  if (!batchRunning || batchJobId === null) return;
+  btnBatchCancel.disabled = true;
+  setBatchBadge('Annullamento in corso…', 'busy');
+  try {
+    await window.selectaApi.cancelJob(batchJobId);
+  } catch (err) {
+    setBatchBadge(`Errore: ${errorText(err)}`, 'fail');
+  }
+}
+
 /* ---------- Wiring ---------- */
 
 // Impedisce al browser di aprire i file trascinati fuori dalla dropzone.
@@ -390,6 +520,12 @@ btnPick.addEventListener('click', pickFolders);
 btnLogo.addEventListener('click', pickLogo);
 btnScan.addEventListener('click', runScan);
 btnProcess.addEventListener('click', runProcessTest);
+btnOutput.addEventListener('click', pickOutput);
+btnBatchStart.addEventListener('click', runBatch);
+btnBatchCancel.addEventListener('click', cancelBatch);
+batchOpacity.addEventListener('input', () => {
+  batchOpacityValue.textContent = `${batchOpacity.value}%`;
+});
 
 if (window.selectaApi) {
   apiKeys.textContent = Object.keys(window.selectaApi).join(', ');

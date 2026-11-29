@@ -38,6 +38,22 @@ function toSelectionPayload(payload) {
   return out;
 }
 
+/** Solo i campi delle impostazioni modificabili dal renderer. */
+function toSettingsPatch(patch) {
+  const input = patch && typeof patch === 'object' ? patch : {};
+  const out = {};
+  if (typeof input.studioName === 'string') out.studioName = input.studioName;
+  if (typeof input.defaultSoftLimit === 'number' && Number.isFinite(input.defaultSoftLimit)) {
+    out.defaultSoftLimit = input.defaultSoftLimit;
+  }
+  if (typeof input.watermarkEnabled === 'boolean') out.watermarkEnabled = input.watermarkEnabled;
+  if (typeof input.watermarkOpacity === 'number' && Number.isFinite(input.watermarkOpacity)) {
+    out.watermarkOpacity = input.watermarkOpacity;
+  }
+  if (typeof input.defaultSortMode === 'string') out.defaultSortMode = input.defaultSortMode;
+  return out;
+}
+
 // Superficie esposta al renderer: solo funzioni esplicite, mai ipcRenderer grezzo.
 // Nessuna funzione restituisce o accetta percorsi del filesystem scritti dal Renderer.
 contextBridge.exposeInMainWorld('selectaApi', {
@@ -85,6 +101,7 @@ contextBridge.exposeInMainWorld('selectaApi', {
     if (typeof input.softLimit === 'number' && Number.isFinite(input.softLimit)) out.softLimit = input.softLimit;
     if (typeof input.logoGrantId === 'string' && input.logoGrantId.length > 0) out.logoGrantId = input.logoGrantId;
     if (typeof input.opacity === 'number' && Number.isFinite(input.opacity)) out.opacity = input.opacity;
+    if (typeof input.watermarkEnabled === 'boolean') out.watermarkEnabled = input.watermarkEnabled;
     return ipcRenderer.invoke('job:generateGallery', out);
   },
 
@@ -102,5 +119,24 @@ contextBridge.exposeInMainWorld('selectaApi', {
 
   reconcileSelection: (payload) => ipcRenderer.invoke('selection:reconcile', toSelectionPayload(payload)),
 
-  exportSelectedFiles: (payload) => ipcRenderer.invoke('selection:exportFiles', toSelectionPayload(payload))
+  exportSelectedFiles: (payload) => ipcRenderer.invoke('selection:exportFiles', toSelectionPayload(payload)),
+
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+
+  saveSettings: (patch) => ipcRenderer.invoke('settings:save', toSettingsPatch(patch)),
+
+  setStudioLogo: (logoGrantId) => ipcRenderer.invoke('settings:setLogo', { logoGrantId: String(logoGrantId) }),
+
+  removeStudioLogo: () => ipcRenderer.invoke('settings:removeLogo'),
+
+  getStudioLogoPreview: () => ipcRenderer.invoke('settings:getLogoPreview'),
+
+  inspectProject: (projectGrantId) =>
+    ipcRenderer.invoke('project:inspectExisting', { projectGrantId: String(projectGrantId) }),
+
+  revealFolder: (grantId, options) => {
+    const out = { grantId: String(grantId) };
+    if (options && options.child === 'provini') out.child = 'provini';
+    return ipcRenderer.invoke('shell:revealFolder', out);
+  }
 });

@@ -4,207 +4,324 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Selecta v1.0 — Diagnostic Boot</title>
+  <title>Selecta</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main class="card">
-    <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica di IPC, moduli nativi, percorsi autorizzati, scansione, elaborazione, batch e smistamento.</p>
+<div class="app">
 
-    <section class="panel">
-      <h2>1. Backend &amp; Moduli Nativi</h2>
-      <button id="btn-test" type="button">Verifica Backend &amp; Moduli Nativi</button>
-      <pre id="output" aria-live="polite">In attesa di verifica…</pre>
+  <aside class="sidebar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="3" width="26" height="26" rx="7" fill="#3b82f6"></rect>
+        <path d="M10 16.5l4 4 8-9" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+      <div class="brand-text">
+        <strong>Selecta</strong>
+        <span id="studio-label">Studio</span>
+      </div>
+    </div>
+
+    <nav class="nav" aria-label="Sezioni">
+      <button type="button" class="nav-item is-active" data-nav="create">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        <span>Nuova Galleria Provini</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="import">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"></path></svg>
+        <span>Importa Selezione &amp; Smista File</span>
+      </button>
+      <button type="button" class="nav-item" data-nav="settings">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"></path></svg>
+        <span>Impostazioni Studio</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-foot">v1.0 · 100% offline</div>
+  </aside>
+
+  <main class="content">
+
+    <!-- ================= NUOVA GALLERIA ================= -->
+    <section id="view-create" class="view" data-view="create">
+      <header class="view-head">
+        <h1>Nuova Galleria Provini</h1>
+        <p>Crea il pacchetto da inviare al cliente: foto leggere, scelta delle foto e note di ritocco, tutto offline.</p>
+      </header>
+
+      <ol class="stepper" id="stepper-create">
+        <li><button type="button" class="step-pill" data-goto="1"><span class="step-num">1</span>Cartelle sorgente</button></li>
+        <li><button type="button" class="step-pill" data-goto="2"><span class="step-num">2</span>Configurazione</button></li>
+        <li><button type="button" class="step-pill" data-goto="3"><span class="step-num">3</span>Generazione</button></li>
+      </ol>
+
+      <div class="step" data-flow="create" data-step="1">
+        <div class="card">
+          <div class="dropzone" id="create-drop">
+            <p class="dropzone-title">Trascina qui le schede o le cartelle degli scatti</p>
+            <p class="muted">Anche più schede SD insieme: vengono scansionate subito.</p>
+            <button type="button" class="btn btn-primary" id="create-add">Aggiungi Schede / Cartelle</button>
+          </div>
+          <ul class="source-list" id="create-sources"></ul>
+          <p class="inline-status" id="create-scan-status"></p>
+          <div class="stats" id="create-stats"></div>
+          <ul class="notices" id="create-warnings"></ul>
+        </div>
+        <div class="step-actions">
+          <span></span>
+          <button type="button" class="btn btn-primary" id="create-next-1" disabled>Continua</button>
+        </div>
+      </div>
+
+      <div class="step" data-flow="create" data-step="2" hidden>
+        <div class="card form-grid">
+          <label class="field field-wide">Titolo progetto
+            <input id="create-title" type="text" maxlength="120" placeholder="Es. Agriturismo Revì - Primavera">
+          </label>
+          <label class="field">Limite consigliato di scatti
+            <input id="create-soft-limit" type="number" min="0" max="100000" value="0">
+            <span class="field-hint">0 = nessun limite. Il cliente può superarlo: vedrà solo un promemoria.</span>
+          </label>
+
+          <div class="field field-wide">
+            <div class="switch-row">
+              <label class="switch">
+                <input type="checkbox" id="create-wm-enabled">
+                <span class="switch-track"></span>
+              </label>
+              <span>Applica il watermark alle foto grandi</span>
+            </div>
+            <div class="logo-box">
+              <img id="create-logo-img" class="logo-img" alt="Logo studio" hidden>
+              <div class="logo-info">
+                <p id="create-logo-text" class="muted"></p>
+                <div class="row">
+                  <button type="button" class="btn btn-sm" id="create-logo-pick">Usa un logo diverso per questo progetto</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="create-logo-reset" hidden>Ripristina logo studio</button>
+                </div>
+              </div>
+            </div>
+            <label class="range-row">Opacità
+              <input id="create-opacity" type="range" min="10" max="80" value="35">
+              <strong id="create-opacity-value">35%</strong>
+            </label>
+          </div>
+        </div>
+        <div class="step-actions">
+          <button type="button" class="btn" id="create-back-2">Indietro</button>
+          <button type="button" class="btn btn-primary" id="create-next-2">Continua</button>
+        </div>
+      </div>
+
+      <div class="step" data-flow="create" data-step="3" hidden>
+        <div class="card">
+          <div class="row">
+            <button type="button" class="btn" id="create-pick-output">Scegli cartella di destinazione…</button>
+            <span class="muted" id="create-output-label">Nessuna cartella</span>
+          </div>
+          <p class="hint">Nella cartella scelta verrà creata la sottocartella <code>.provini</code>: è il pacchetto da inviare al cliente.</p>
+
+          <div class="row">
+            <button type="button" class="btn btn-primary btn-lg" id="create-generate" disabled>Genera Galleria Cliente (.provini)</button>
+            <button type="button" class="btn btn-lg" id="create-cancel" hidden>Annulla</button>
+          </div>
+
+          <div class="progress-card" id="create-progress" hidden>
+            <div class="progress-top">
+              <strong id="create-pct">0%</strong>
+              <span id="create-current" class="progress-current"></span>
+              <span id="create-eta" class="muted"></span>
+            </div>
+            <progress id="create-bar" max="100" value="0"></progress>
+            <p class="muted" id="create-counts"></p>
+          </div>
+
+          <div class="result-card result-ok" id="create-success" hidden>
+            <h3 id="create-success-title">Galleria creata</h3>
+            <p id="create-success-text"></p>
+            <p class="muted" id="create-success-errors"></p>
+            <p class="hint">Su macOS la cartella <code>.provini</code> è nascosta nel Finder (Cmd+Maiusc+.): usa «Apri Pacchetto .provini».</p>
+            <div class="row">
+              <button type="button" class="btn btn-primary" id="create-open-output">Apri Cartella Output</button>
+              <button type="button" class="btn" id="create-open-provini">Apri Pacchetto .provini</button>
+              <button type="button" class="btn btn-ghost" id="create-new">Nuova galleria</button>
+            </div>
+          </div>
+
+          <div class="result-card result-warn" id="create-failure" hidden>
+            <h3 id="create-failure-title">Operazione non completata</h3>
+            <p id="create-failure-text"></p>
+          </div>
+        </div>
+        <div class="step-actions">
+          <button type="button" class="btn" id="create-back-3">Indietro</button>
+          <span></span>
+        </div>
+      </div>
     </section>
 
-    <section class="panel">
-      <h2>2. Autorizzazioni (GrantRegistry)</h2>
-      <div class="row">
-        <button id="btn-pick" type="button">Seleziona Cartelle</button>
-        <button id="btn-logo" type="button" class="secondary">Seleziona Logo PNG</button>
-        <span id="guard" class="badge badge-idle">Nessun controllo eseguito</span>
+    <!-- ================= IMPORTA SELEZIONE ================= -->
+    <section id="view-import" class="view" data-view="import" hidden>
+      <header class="view-head">
+        <h1>Importa Selezione &amp; Smista File</h1>
+        <p>Carica le scelte del cliente e copia in automatico i file originali, senza spostare né eliminare nulla.</p>
+      </header>
+
+      <ol class="stepper" id="stepper-imp">
+        <li><button type="button" class="step-pill" data-goto="1"><span class="step-num">1</span>Progetto &amp; file cliente</button></li>
+        <li><button type="button" class="step-pill" data-goto="2"><span class="step-num">2</span>Verifica</button></li>
+        <li><button type="button" class="step-pill" data-goto="3"><span class="step-num">3</span>Smistamento</button></li>
+      </ol>
+
+      <div class="step" data-flow="imp" data-step="1">
+        <div class="card">
+          <h3>Progetti recenti</h3>
+          <ul class="recent-list" id="imp-recent"></ul>
+          <p class="muted" id="imp-recent-empty">Nessun progetto recente.</p>
+        </div>
+
+        <div class="card" id="imp-drop">
+          <p class="hint">Oppure trascina qui la cartella del progetto (quella che contiene <code>.provini</code>) e il file <code>selezione_*.json</code> inviato dal cliente.</p>
+          <div class="slots">
+            <div class="slot">
+              <div class="slot-head"><strong>Cartella progetto</strong></div>
+              <div class="slot-body">
+                <button type="button" class="btn btn-sm" id="imp-pick-project">Scegli…</button>
+                <span class="slot-value" id="imp-project-label">Nessuna</span>
+              </div>
+              <p class="muted slot-info" id="imp-project-info"></p>
+            </div>
+            <div class="slot">
+              <div class="slot-head"><strong>File selezione del cliente</strong></div>
+              <div class="slot-body">
+                <button type="button" class="btn btn-sm" id="imp-pick-selection">Scegli…</button>
+                <span class="slot-value" id="imp-selection-label">Nessuno</span>
+              </div>
+            </div>
+          </div>
+          <p class="inline-status status-error" id="imp-error"></p>
+        </div>
+        <div class="step-actions">
+          <span></span>
+          <button type="button" class="btn btn-primary" id="imp-next-1" disabled>Verifica e continua</button>
+        </div>
       </div>
 
-      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Trascina qui cartelle o file">
-        Trascina qui cartelle o file
+      <div class="step" data-flow="imp" data-step="2" hidden>
+        <div class="card">
+          <div class="stats" id="imp-summary"></div>
+
+          <div class="banner banner-warn" id="imp-missing" hidden>
+            <p id="imp-missing-text"></p>
+            <button type="button" class="btn btn-primary" id="imp-link-sources">Collega Cartella Sorgente Mancante</button>
+          </div>
+          <ul class="notices" id="imp-warnings"></ul>
+
+          <h3>Note di ritocco del cliente</h3>
+          <ul class="notes-list" id="imp-notes"></ul>
+        </div>
+        <div class="step-actions">
+          <button type="button" class="btn" id="imp-back-2">Indietro</button>
+          <button type="button" class="btn btn-primary" id="imp-next-2" disabled>Continua</button>
+        </div>
       </div>
 
-      <ul id="grants-list" class="grants" aria-live="polite"></ul>
+      <div class="step" data-flow="imp" data-step="3" hidden>
+        <div class="card">
+          <fieldset class="radios">
+            <legend>Organizzazione dei file</legend>
+            <label><input type="radio" name="imp-mode" value="by-type"> Dividi in RAW / JPG / XMP</label>
+            <label><input type="radio" name="imp-mode" value="flat"> Cartella unica</label>
+          </fieldset>
 
-      <p class="hint">API esposta al renderer: <code id="api-keys">—</code></p>
-      <pre id="grants-output" aria-live="polite">Nessuna autorizzazione registrata.</pre>
+          <div class="row">
+            <button type="button" class="btn" id="imp-pick-dest">Scegli cartella di destinazione…</button>
+            <span class="muted" id="imp-dest-label">Nessuna cartella</span>
+          </div>
+          <p class="hint">Verrà creata una sottocartella <code>Selezione_&lt;titolo&gt;</code>. Gli originali restano dove sono: vengono solo copiati.</p>
+
+          <div class="row">
+            <button type="button" class="btn btn-primary btn-lg" id="imp-export" disabled>Copia File Originali Selezionati</button>
+          </div>
+          <p class="inline-status" id="imp-export-status"></p>
+
+          <div class="result-card result-ok" id="imp-report" hidden>
+            <h3>Smistamento completato</h3>
+            <div class="stats" id="imp-report-stats"></div>
+            <p id="imp-report-text"></p>
+            <div class="row">
+              <button type="button" class="btn btn-primary" id="imp-open-export">Apri Cartella Esportata</button>
+              <button type="button" class="btn btn-ghost" id="imp-new">Nuovo smistamento</button>
+            </div>
+          </div>
+        </div>
+        <div class="step-actions">
+          <button type="button" class="btn" id="imp-back-3">Indietro</button>
+          <span></span>
+        </div>
+      </div>
     </section>
 
-    <section class="panel">
-      <h2>3. Scansione Sorgenti</h2>
-      <div class="row">
-        <button id="btn-scan" type="button" disabled>Scansiona Cartelle Selezionate</button>
-        <span id="scan-status" class="badge badge-idle">Nessuna cartella autorizzata</span>
-      </div>
+    <!-- ================= IMPOSTAZIONI ================= -->
+    <section id="view-settings" class="view" data-view="settings" hidden>
+      <header class="view-head">
+        <h1>Impostazioni Studio</h1>
+        <p>Questi valori diventano i predefiniti di ogni nuova galleria. Si salvano solo su questo computer.</p>
+      </header>
 
-      <div id="scan-stats" class="stats" aria-live="polite"></div>
-      <ul id="scan-warnings" class="warnings" aria-live="polite"></ul>
-
-      <div id="scan-table-wrap" class="table-wrap" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th>shotId</th>
-              <th>Nome</th>
-              <th>Sorgente</th>
-              <th>Tipo</th>
-              <th class="num">File</th>
-            </tr>
-          </thead>
-          <tbody id="scan-body"></tbody>
-        </table>
-      </div>
-      <p id="scan-note" class="hint"></p>
-    </section>
-
-    <section class="panel">
-      <h2>4. Elaborazione Immagini</h2>
-      <div class="row">
-        <button id="btn-process" type="button" disabled>Test Elaborazione 480px / 1200px + Watermark</button>
-        <span id="process-status" class="badge badge-idle">Nessuna cartella autorizzata</span>
-      </div>
-      <p class="hint">Logo watermark in uso: <code id="process-logo">nessuno</code></p>
-
-      <p id="process-meta" class="hint"></p>
-      <div id="process-previews" class="previews" hidden>
-        <figure>
-          <img id="img-grid" alt="Derivato griglia">
-          <figcaption id="cap-grid"></figcaption>
-        </figure>
-        <figure>
-          <img id="img-view" alt="Derivato lightbox">
-          <figcaption id="cap-view"></figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h2>5. Batch (JobRunner + manifest)</h2>
-      <p class="hint">Sorgenti: le cartelle autorizzate nella sezione 2. Logo: l'ultimo PNG autorizzato.</p>
-
-      <div class="row">
-        <button id="btn-output" type="button" class="secondary">Cartella di Output…</button>
-        <code id="batch-output-label">nessuna</code>
-      </div>
-
-      <div class="row fields">
-        <label class="field">Titolo
-          <input id="batch-title" type="text" maxlength="120" placeholder="Provini">
+      <div class="card form-grid">
+        <label class="field field-wide">Nome studio
+          <input id="set-studio" type="text" maxlength="80" placeholder="Es. Moon Marketing">
         </label>
-        <label class="field">Limite soft
-          <input id="batch-soft-limit" type="number" min="0" max="100000" value="30">
+
+        <div class="field field-wide">
+          Logo watermark predefinito
+          <div class="dropzone dropzone-sm" id="set-logo-drop">
+            <img id="set-logo-img" class="logo-img" alt="Logo dello studio" hidden>
+            <p class="muted" id="set-logo-text">Nessun logo salvato. Trascina qui un PNG, JPG o WebP.</p>
+            <div class="row">
+              <button type="button" class="btn btn-sm" id="set-logo-pick">Sfoglia…</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="set-logo-remove" hidden>Rimuovi logo</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="field field-wide">
+          <div class="switch-row">
+            <label class="switch">
+              <input type="checkbox" id="set-wm-enabled">
+              <span class="switch-track"></span>
+            </label>
+            <span>Applica il watermark per impostazione predefinita</span>
+          </div>
+          <label class="range-row">Opacità predefinita
+            <input id="set-opacity" type="range" min="10" max="80" value="35">
+            <strong id="set-opacity-value">35%</strong>
+          </label>
+        </div>
+
+        <label class="field">Limite consigliato predefinito
+          <input id="set-soft-limit" type="number" min="0" max="100000" value="0">
+          <span class="field-hint">0 = nessun limite</span>
         </label>
-        <label class="field">Opacità logo
-          <input id="batch-opacity" type="range" min="10" max="80" value="35">
-          <span id="batch-opacity-value">35%</span>
-        </label>
-      </div>
 
-      <div class="row">
-        <button id="btn-batch-start" type="button" disabled>Avvia Elaborazione Batch</button>
-        <button id="btn-batch-cancel" type="button" class="secondary" disabled>Annulla</button>
-        <span id="batch-status" class="badge badge-idle">Pronto</span>
-      </div>
-
-      <progress id="batch-bar" class="bar" max="100" value="0"></progress>
-      <p id="batch-text" class="hint" aria-live="polite"></p>
-
-      <details id="batch-details" hidden>
-        <summary>Dettaglio risultato</summary>
-        <pre id="batch-result"></pre>
-      </details>
-    </section>
-
-    <section class="panel" id="sel-panel">
-      <h2>6. Importa Selezione Cliente &amp; Smista File</h2>
-      <p class="hint">Scegli o trascina ogni elemento sulla sua casella. Gli originali vengono solo copiati: nessun file sorgente viene spostato o eliminato.</p>
-
-      <div class="slots">
-        <div class="slot" data-slot="project" tabindex="-1">
-          <div class="slot-head"><strong>Cartella progetto</strong><span class="slot-sub">contiene .provini</span></div>
-          <div class="slot-body">
-            <button type="button" class="secondary" data-pick="project">Scegli…</button>
-            <span class="slot-value" id="sel-value-project">Nessuna</span>
-          </div>
-        </div>
-
-        <div class="slot" data-slot="selection" tabindex="-1">
-          <div class="slot-head"><strong>File selezione</strong><span class="slot-sub">selezione_*.json del cliente</span></div>
-          <div class="slot-body">
-            <button type="button" class="secondary" data-pick="selection">Scegli…</button>
-            <span class="slot-value" id="sel-value-selection">Nessuno</span>
-          </div>
-        </div>
-
-        <div class="slot" data-slot="sources" tabindex="-1">
-          <div class="slot-head"><strong>Cartelle sorgente</strong><span class="slot-sub">schede SD o dischi con gli originali</span></div>
-          <div class="slot-body">
-            <button type="button" class="secondary" data-pick="sources">Aggiungi…</button>
-            <button type="button" class="secondary" id="sel-clear-sources">Svuota</button>
-            <span class="slot-value" id="sel-value-sources">Nessuna</span>
-          </div>
-        </div>
-
-        <div class="slot" data-slot="destination" tabindex="-1">
-          <div class="slot-head"><strong>Cartella di destinazione</strong><span class="slot-sub">dove creare la cartella della selezione</span></div>
-          <div class="slot-body">
-            <button type="button" class="secondary" data-pick="destination">Scegli…</button>
-            <span class="slot-value" id="sel-value-destination">Nessuna</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="row">
-        <button id="btn-reconcile" type="button" disabled>Verifica Riconciliazione</button>
-        <span id="sel-status" class="badge badge-idle">Scegli progetto, selezione e sorgenti</span>
-      </div>
-
-      <div id="sel-stats" class="stats" aria-live="polite"></div>
-      <ul id="sel-warnings" class="warnings" aria-live="polite"></ul>
-
-      <div id="sel-table-wrap" class="table-wrap" hidden>
-        <table>
-          <thead>
-            <tr>
-              <th class="num">#</th>
-              <th>Scatto</th>
-              <th>Sorgente</th>
-              <th class="num">File</th>
-              <th class="num">Mancanti</th>
-              <th>Nota di ritocco</th>
-            </tr>
-          </thead>
-          <tbody id="sel-body"></tbody>
-        </table>
-      </div>
-      <p id="sel-note" class="hint"></p>
-
-      <div class="row fields">
-        <fieldset class="radios">
-          <legend>Organizzazione dei file</legend>
-          <label><input type="radio" name="sel-mode" value="flat" checked> Cartella unica</label>
-          <label><input type="radio" name="sel-mode" value="by-type"> Dividi RAW / JPG / XMP</label>
+        <fieldset class="radios field-wide">
+          <legend>Modalità di smistamento predefinita</legend>
+          <label><input type="radio" name="set-mode" value="by-type"> Dividi in RAW / JPG / XMP</label>
+          <label><input type="radio" name="set-mode" value="flat"> Cartella unica</label>
         </fieldset>
-        <label class="field">Nome cartella (facoltativo)
-          <input id="sel-folder-name" type="text" maxlength="120" placeholder="Selezione_<titolo>">
-        </label>
       </div>
 
-      <div class="row">
-        <button id="btn-export" type="button" disabled>Copia File Originali Selezionati</button>
+      <div class="step-actions">
+        <span class="save-status" id="set-status" role="status" aria-live="polite"></span>
+        <button type="button" class="btn btn-primary" id="set-save">Salva Impostazioni</button>
       </div>
-
-      <div id="sel-export-stats" class="stats" aria-live="polite"></div>
-      <p id="sel-export-text" class="hint" aria-live="polite"></p>
     </section>
+
   </main>
-  <script src="app.js" defer></script>
-  <script src="selectionPanel.js" defer></script>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js" defer></script>
 </body>
 </html>

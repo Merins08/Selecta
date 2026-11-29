@@ -3,7 +3,7 @@
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { constants: fsConstants } = require('node:fs');
-const { app } = require('electron');
+const { app, shell } = require('electron');
 const sharp = require('sharp');
 const { exiftool } = require('exiftool-vendored');
 const { SafeLogger } = require('./logger');
@@ -18,6 +18,7 @@ const { buildClientGallery, GalleryError } = require('./galleryBuilder');
 const { reconcileSelection, SelectionError } = require('./selectionImporter');
 const { exportSelectedFiles, SorterError } = require('./fileSorter');
 const { uniqueSourceId } = require('./sourceIds');
+const { SettingsManager, SettingsError } = require('./settingsManager');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
@@ -74,10 +75,10 @@ function assertTrustedSender(event) {
 }
 
 /** Valida una lista di grantId proveniente dal renderer. */
-function parseGrantList(value) {
+function parseGrantList(value, allowEmpty = false) {
   if (
     !Array.isArray(value) ||
-    value.length === 0 ||
+    (value.length === 0 && !allowEmpty) ||
     value.length > MAX_SCAN_SOURCES ||
     !value.every((g) => typeof g === 'string')
   ) {
@@ -98,9 +99,12 @@ function sanitizeTitle(value) {
 }
 
 function parseSoftLimit(value) {
-  if (value === undefined || value === null) return 0;
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new IpcError('INVALID_PAYLOAD');
   return Math.min(MAX_SOFT_LIMIT, Math.max(0, Math.trunc(value)));
+}
+
+function settingsCode(err) {
+  return err instanceof SettingsError ? err.code : 'SETTINGS_UNAVAILABLE';
 }
 
 async function runHealthCheck() {
@@ -148,11 +152,13 @@ async function runHealthCheck() {
  *   grantRegistry: import('./grantRegistry').GrantRegistry,
  *   logger: import('./logger').SafeLogger,
  *   getWindow: () => (Electron.BrowserWindow | null),
- *   ingestAdapter?: import('./ingestAdapter').MediaIngestAdapter
+ *   ingestAdapter?: import('./ingestAdapter').MediaIngestAdapter,
+ *   settingsManager?: import('./settingsManager').SettingsManager
  * }} deps
  */
-function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter }) {
+function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter, settingsManager }) {
   const adapter = ingestAdapter || new StandardTreeAdapter();
+  const settings = settingsManager || new SettingsManager(app.getPath('userData'));
   let jobBusy = false;
   let exportBusy = false;
   let activeRunner = null;
@@ -219,7 +225,7 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     }
   }
 
-  /** Legge e valida il logo PNG autorizzato tramite grant. */
+  /** Legge e valida il logo PNG di un progetto, autorizzato tramite grant. */
   async function loadLogo(logoGrantId) {
     let absPath;
     try {
@@ -294,6 +300,18 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     return absPath;
   }
 
+  /** Un progetto recente e' disponibile se la cartella esiste ancora e contiene il manifest. */
+  async function isProjectAvailable(outputPath) {
+    try {
+      const st = await fsp.stat(outputPath);
+      if (!st.isDirectory()) return false;
+      await fsp.access(path.join(outputPath, '.provini', 'manifest.json'), fsConstants.R_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function parseSelectionPayload(payload) {
     if (
       !isPlainObject(payload) ||
@@ -305,7 +323,8 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     return {
       projectGrantId: payload.projectGrantId,
       selectionJsonGrantId: payload.selectionJsonGrantId,
-      sourceGrants: parseGrantList(payload.sourceGrants)
+      // Anche senza sorgenti la riconciliazione funziona: tutte le schede risultano "mancanti".
+      sourceGrants: parseGrantList(payload.sourceGrants, true)
     };
   }
 
@@ -584,6 +603,150 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     }
   });
 
+  /* ---------- Impostazioni studio ---------- */
+
+  handle('settings:get', 'SETTINGS_GET', async () => {
+    let publicSettings;
+    let recents;
+    try {
+      publicSettings = await settings.getPublic();
+      recents = await settings.getRecentProjects();
+    } catch (err) {
+      throw new IpcError(settingsCode(err));
+    }
+
+    // Le cartelle dei progetti recenti restano nel Main: al renderer arriva solo un grantId.
+    const recentProjects = [];
+    let availableCount = 0;
+    for (const r of recents) {
+      const available = await isProjectAvailable(r.outputPath);
+      if (available) availableCount += 1;
+      recentProjects.push({
+        projectId: r.projectId,
+        title: r.title,
+        createdAt: r.createdAt,
+        shotCount: r.shotCount,
+        projectGrantId: available ? grantRegistry.grant(r.outputPath, { kind: 'directory' }) : null,
+        available
+      });
+    }
+    return {
+      result: { settings: publicSettings, recentProjects },
+      metrics: { recent: recents.length, available: availableCount }
+    };
+  });
+
+  handle('settings:save', 'SETTINGS_SAVE', async (payload) => {
+    if (!isPlainObject(payload)) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    try {
+      const updated = await settings.update(payload);
+      return { result: updated, metrics: { fields: Object.keys(payload).length } };
+    } catch (err) {
+      throw new IpcError(settingsCode(err));
+    }
+  });
+
+  handle('settings:setLogo', 'SETTINGS_SET_LOGO', async (payload) => {
+    if (!isPlainObject(payload) || typeof payload.logoGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    let absPath;
+    try {
+      absPath = grantRegistry.resolve(payload.logoGrantId, { kind: 'file' });
+    } catch (err) {
+      throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+    }
+
+    let buffer;
+    try {
+      const st = await fsp.stat(absPath);
+      if (!st.isFile()) throw new IpcError('LOGO_INVALID');
+      if (st.size > MAX_LOGO_BYTES) throw new IpcError('LOGO_TOO_LARGE');
+      buffer = await fsp.readFile(absPath);
+    } catch (err) {
+      throw err instanceof IpcError ? err : new IpcError('LOGO_INVALID');
+    }
+
+    try {
+      const updated = await settings.setLogo(buffer);
+      return { result: updated, metrics: { hasLogo: true, bytes: buffer.length } };
+    } catch (err) {
+      throw new IpcError(settingsCode(err));
+    }
+  });
+
+  handle('settings:removeLogo', 'SETTINGS_REMOVE_LOGO', async () => {
+    try {
+      const updated = await settings.removeLogo();
+      return { result: updated, metrics: { hasLogo: false } };
+    } catch (err) {
+      throw new IpcError(settingsCode(err));
+    }
+  });
+
+  handle('settings:getLogoPreview', 'SETTINGS_LOGO_PREVIEW', async () => {
+    const dataUrl = await settings.getLogoPreviewDataUrl();
+    return { result: { dataUrl }, metrics: { hasLogo: dataUrl !== null } };
+  });
+
+  handle('project:inspectExisting', 'PROJECT_INSPECT', async (payload) => {
+    if (!isPlainObject(payload) || typeof payload.projectGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const projectRoot = await resolveFolderGrant(payload.projectGrantId);
+
+    let manifest;
+    try {
+      manifest = await new ManifestManager(projectRoot).read();
+    } catch (err) {
+      throw new IpcError(err instanceof ManifestError ? err.code : 'INTERNAL_ERROR');
+    }
+
+    const validShots = manifest.shots.filter((s) => s.hasPreview).length;
+    return {
+      result: {
+        projectId: manifest.projectId,
+        title: manifest.title,
+        createdAt: manifest.createdAt,
+        sources: manifest.sources.map((s) => ({ sourceId: s.sourceId, label: s.label })),
+        totalShots: manifest.shots.length,
+        validShots
+      },
+      metrics: { sources: manifest.sources.length, totalShots: manifest.shots.length, validShots }
+    };
+  });
+
+  handle('shell:revealFolder', 'SHELL_REVEAL_FOLDER', async (payload) => {
+    if (!isPlainObject(payload) || typeof payload.grantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    if (payload.child !== undefined && payload.child !== null && payload.child !== 'provini') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const root = await resolveFolderGrant(payload.grantId);
+
+    let target = root;
+    if (payload.child === 'provini') {
+      target = path.join(root, '.provini');
+      try {
+        const st = await fsp.stat(target);
+        if (!st.isDirectory()) throw new IpcError('FOLDER_UNREADABLE');
+      } catch (err) {
+        throw err instanceof IpcError ? err : new IpcError('FOLDER_UNREADABLE');
+      }
+    }
+
+    const failure = await shell.openPath(target);
+    if (failure) {
+      throw new IpcError('OPEN_FAILED');
+    }
+    return { result: { opened: true }, metrics: { provini: payload.child === 'provini' } };
+  });
+
+  /* ---------- Generazione galleria ---------- */
+
   handle('job:generateGallery', 'JOB_GENERATE_GALLERY', async (payload) => {
     if (!isPlainObject(payload)) {
       throw new IpcError('INVALID_PAYLOAD');
@@ -602,9 +765,16 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     ) {
       throw new IpcError('INVALID_PAYLOAD');
     }
+    if (
+      payload.watermarkEnabled !== undefined &&
+      payload.watermarkEnabled !== null &&
+      typeof payload.watermarkEnabled !== 'boolean'
+    ) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
     const title = sanitizeTitle(payload.title);
-    const softLimit = parseSoftLimit(payload.softLimit);
-    const opacity = normalizeOpacity(payload.opacity);
+    const explicitSoftLimit =
+      payload.softLimit === undefined || payload.softLimit === null ? null : parseSoftLimit(payload.softLimit);
 
     if (jobBusy) {
       throw new IpcError('JOB_ALREADY_RUNNING');
@@ -613,9 +783,36 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
 
     let runner = null;
     try {
+      let studio;
+      try {
+        studio = await settings.get();
+      } catch (err) {
+        throw new IpcError(settingsCode(err));
+      }
+
+      const softLimit = explicitSoftLimit === null ? studio.defaultSoftLimit : explicitSoftLimit;
+      const opacity = normalizeOpacity(payload.opacity ?? studio.watermarkOpacity);
+      let watermarkEnabled;
+      if (typeof payload.watermarkEnabled === 'boolean') watermarkEnabled = payload.watermarkEnabled;
+      else if (payload.logoGrantId) watermarkEnabled = true;
+      else watermarkEnabled = studio.watermarkEnabled;
+
       const outputRoot = await resolveOutputDir(payload.outputGrantId);
       const sources = await resolveSources(grantIds);
-      const logoBuffer = payload.logoGrantId ? await loadLogo(payload.logoGrantId) : null;
+
+      // Logo: quello scelto per il progetto, altrimenti quello dello studio (se presente).
+      let logoBuffer = null;
+      if (watermarkEnabled) {
+        if (payload.logoGrantId) {
+          logoBuffer = await loadLogo(payload.logoGrantId);
+        } else {
+          try {
+            logoBuffer = await settings.getLogoBuffer();
+          } catch (err) {
+            throw new IpcError(settingsCode(err));
+          }
+        }
+      }
 
       const scan = await runScan(sources, true);
       if (scan.shots.length === 0) {
@@ -637,10 +834,10 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         throw new IpcError(err instanceof JobError ? err.code : 'INTERNAL_ERROR');
       }
 
-      // Manifest e index.html del viewer si scrivono solo a job completato.
-      // Se esiste un manifest valido si conservano projectId e createdAt.
+      // Manifest, index.html del viewer e progetto recente si scrivono solo a job completato.
       let manifestWritten = false;
       let galleryIndexCreated = false;
+      let recentRegistered = false;
       if (summary.status === 'completed') {
         let writtenManifest;
         try {
@@ -671,6 +868,20 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         } catch (err) {
           throw new IpcError(err instanceof GalleryError ? err.code : 'GALLERY_BUILD_FAILED');
         }
+
+        try {
+          await settings.addRecentProject({
+            projectId: writtenManifest.projectId,
+            title: writtenManifest.title,
+            createdAt: writtenManifest.createdAt,
+            shotCount: writtenManifest.shots.length,
+            outputPath: outputRoot
+          });
+          recentRegistered = true;
+        } catch {
+          // Il progetto e' gia' stato generato: l'elenco dei recenti non e' essenziale.
+          recentRegistered = false;
+        }
       }
 
       const previewUnavailable = summary.errors.filter((e) => e.code === 'PREVIEW_UNAVAILABLE').length;
@@ -687,7 +898,8 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         watermark: Boolean(logoBuffer),
         concurrency: JOB_CONCURRENCY,
         manifestOk: manifestWritten,
-        galleryOk: galleryIndexCreated
+        galleryOk: galleryIndexCreated,
+        recentOk: recentRegistered
       };
 
       return {
@@ -701,6 +913,7 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
           warnings: summary.warnings,
           errors: summary.errors,
           galleryIndexCreated,
+          watermarkApplied: Boolean(logoBuffer),
           durationMs: summary.durationMs
         },
         metrics
@@ -719,6 +932,8 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     const canceled = activeRunner ? activeRunner.cancel(payload.jobId) : false;
     return { result: { canceled }, metrics: { canceled } };
   });
+
+  /* ---------- Importazione selezione e smistamento ---------- */
 
   handle('selection:reconcile', 'SELECTION_RECONCILE', async (payload) => {
     const input = parseSelectionPayload(payload);
@@ -788,6 +1003,11 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         throw new IpcError(err instanceof SorterError ? err.code : 'INTERNAL_ERROR');
       }
 
+      // Autorizzazione per aprire la cartella appena creata, senza esporne il percorso.
+      const exportGrantId = grantRegistry.grant(path.join(destinationRoot, report.exportFolderName), {
+        kind: 'directory'
+      });
+
       const metrics = {
         copied: report.copiedFiles,
         skippedMissing: report.skippedMissing,
@@ -799,7 +1019,7 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
         byType: mode === 'by-type',
         missingSources: reconciliation.missingSources.length
       };
-      return { result: report, metrics };
+      return { result: { ...report, exportGrantId }, metrics };
     } finally {
       exportBusy = false;
     }

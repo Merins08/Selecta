@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
-const { PROVINI_DIR } = require('./jobRunner');
+const PROVINI_DIR = '.provini';
 const { renameWithRetry } = require('./fsUtils');
 
 const MANIFEST_VERSION = 1;

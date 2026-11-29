@@ -24,6 +24,20 @@ function extractPaths(fileList) {
   return paths;
 }
 
+/** Normalizza il payload dei canali selection:*: solo grantId (stringhe), modalita' e nome cartella. */
+function toSelectionPayload(payload) {
+  const input = payload && typeof payload === 'object' ? payload : {};
+  const out = {
+    projectGrantId: typeof input.projectGrantId === 'string' ? input.projectGrantId : '',
+    selectionJsonGrantId: typeof input.selectionJsonGrantId === 'string' ? input.selectionJsonGrantId : '',
+    sourceGrants: Array.isArray(input.sourceGrants) ? input.sourceGrants.map(String) : []
+  };
+  if (typeof input.destinationGrantId === 'string') out.destinationGrantId = input.destinationGrantId;
+  if (typeof input.mode === 'string') out.mode = input.mode;
+  if (typeof input.folderName === 'string') out.folderName = input.folderName;
+  return out;
+}
+
 // Superficie esposta al renderer: solo funzioni esplicite, mai ipcRenderer grezzo.
 // Nessuna funzione restituisce o accetta percorsi del filesystem scritti dal Renderer.
 contextBridge.exposeInMainWorld('selectaApi', {
@@ -84,5 +98,9 @@ contextBridge.exposeInMainWorld('selectaApi', {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('job:progress', listener);
     return () => ipcRenderer.removeListener('job:progress', listener);
-  }
+  },
+
+  reconcileSelection: (payload) => ipcRenderer.invoke('selection:reconcile', toSelectionPayload(payload)),
+
+  exportSelectedFiles: (payload) => ipcRenderer.invoke('selection:exportFiles', toSelectionPayload(payload))
 });

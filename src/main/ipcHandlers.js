@@ -15,6 +15,9 @@ const { processShot, normalizeOpacity, ProcessError } = require('./imageProcesso
 const { JobRunner, JobError } = require('./jobRunner');
 const { ManifestManager, ManifestError } = require('./manifestManager');
 const { buildClientGallery, GalleryError } = require('./galleryBuilder');
+const { reconcileSelection, SelectionError } = require('./selectionImporter');
+const { exportSelectedFiles, SorterError } = require('./fileSorter');
+const { uniqueSourceId } = require('./sourceIds');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
@@ -24,7 +27,9 @@ const TEST_MAX_ATTEMPTS = 25;
 const JOB_CONCURRENCY = 3;
 const MAX_TITLE_LENGTH = 120;
 const MAX_SOFT_LIMIT = 100000;
+const MAX_FOLDER_NAME_INPUT = 120;
 const JOB_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
+const EXPORT_MODES = new Set(['flat', 'by-type']);
 
 const FILE_FILTERS = {
   logo: { name: 'Logo PNG', extensions: ['png'] },
@@ -47,31 +52,6 @@ function toLabel(absPath) {
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/**
- * sourceId stabile e deterministico, derivato dal nome della cartella (NFC, senza accenti,
- * minuscolo). In caso di nomi uguali aggiunge un suffisso numerico. NON deriva dal grantId,
- * che cambia a ogni sessione: gli shotId devono restare identici tra una sessione e l'altra.
- * Dal Giorno 5 il sourceId usato viene salvato nel manifest del progetto.
- */
-function uniqueSourceId(label, used) {
-  const base =
-    label
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 40) || 'src';
-  let candidate = base;
-  let n = 2;
-  while (used.has(candidate)) {
-    candidate = `${base}_${n}`;
-    n += 1;
-  }
-  used.add(candidate);
-  return candidate;
 }
 
 /**
@@ -174,6 +154,7 @@ async function runHealthCheck() {
 function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter }) {
   const adapter = ingestAdapter || new StandardTreeAdapter();
   let jobBusy = false;
+  let exportBusy = false;
   let activeRunner = null;
 
   /**
@@ -291,6 +272,74 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
       throw err instanceof IpcError ? err : new IpcError('OUTPUT_NOT_WRITABLE');
     }
     return absPath;
+  }
+
+  /** Cartella autorizzata tramite grant, in sola lettura (progetto o sorgente). */
+  async function resolveFolderGrant(grantId) {
+    let absPath;
+    try {
+      absPath = grantRegistry.resolve(grantId, { kind: 'directory' });
+    } catch (err) {
+      throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+    }
+    let st;
+    try {
+      st = await fsp.stat(absPath);
+    } catch {
+      throw new IpcError('FOLDER_UNREADABLE');
+    }
+    if (!st.isDirectory()) {
+      throw new IpcError('FOLDER_NOT_DIRECTORY');
+    }
+    return absPath;
+  }
+
+  function parseSelectionPayload(payload) {
+    if (
+      !isPlainObject(payload) ||
+      typeof payload.projectGrantId !== 'string' ||
+      typeof payload.selectionJsonGrantId !== 'string'
+    ) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    return {
+      projectGrantId: payload.projectGrantId,
+      selectionJsonGrantId: payload.selectionJsonGrantId,
+      sourceGrants: parseGrantList(payload.sourceGrants)
+    };
+  }
+
+  /** Risolve tutti i grant ed esegue la riconciliazione. I percorsi restano nel Main. */
+  async function reconcileFromGrants(input) {
+    const projectRoot = await resolveFolderGrant(input.projectGrantId);
+
+    let selectionJsonPath;
+    try {
+      selectionJsonPath = grantRegistry.resolve(input.selectionJsonGrantId, { kind: 'file' });
+    } catch (err) {
+      throw new IpcError(err instanceof GrantError ? err.code : 'INVALID_GRANT');
+    }
+    if (path.extname(selectionJsonPath).toLowerCase() !== '.json') {
+      throw new IpcError('INVALID_SELECTION_FILE');
+    }
+
+    const sourcePaths = [];
+    const seen = new Set();
+    for (const grantId of input.sourceGrants) {
+      const p = await resolveFolderGrant(grantId);
+      if (!seen.has(p)) {
+        seen.add(p);
+        sourcePaths.push(p);
+      }
+    }
+
+    try {
+      return await reconcileSelection({ projectRoot, selectionJsonPath, sourcePaths });
+    } catch (err) {
+      throw new IpcError(
+        err instanceof SelectionError || err instanceof ManifestError ? err.code : 'INTERNAL_ERROR'
+      );
+    }
   }
 
   function forwardProgress(p) {
@@ -669,6 +718,91 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
     }
     const canceled = activeRunner ? activeRunner.cancel(payload.jobId) : false;
     return { result: { canceled }, metrics: { canceled } };
+  });
+
+  handle('selection:reconcile', 'SELECTION_RECONCILE', async (payload) => {
+    const input = parseSelectionPayload(payload);
+    const rec = await reconcileFromGrants(input);
+
+    // Al renderer arrivano solo dati sicuri: nessun percorso assoluto del filesystem.
+    const result = {
+      projectId: rec.projectId,
+      title: rec.title,
+      clientName: rec.clientName,
+      exportedAt: rec.exportedAt,
+      matched: rec.matched.map((m) => ({
+        shotId: m.shotId,
+        displayName: m.displayName,
+        sourceLabel: m.sourceLabel,
+        note: m.note,
+        fileCount: m.originals.length + m.sidecars.length,
+        missingCount: m.missingFiles.length
+      })),
+      missingSources: rec.missingSources,
+      unknownShotIds: rec.unknownShotIds,
+      totalFilesToCopy: rec.totalFilesToCopy,
+      ignoredUnselected: rec.ignoredUnselected
+    };
+
+    const metrics = {
+      matched: rec.matched.length,
+      withNotes: rec.matched.filter((m) => m.note.length > 0).length,
+      withMissing: rec.matched.filter((m) => m.missingFiles.length > 0).length,
+      missingSources: rec.missingSources.length,
+      unknownIds: rec.unknownShotIds.length,
+      totalFiles: rec.totalFilesToCopy,
+      ignoredUnselected: rec.ignoredUnselected
+    };
+    return { result, metrics };
+  });
+
+  handle('selection:exportFiles', 'SELECTION_EXPORT', async (payload) => {
+    const input = parseSelectionPayload(payload);
+    if (typeof payload.destinationGrantId !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    const mode = payload.mode === undefined || payload.mode === null ? 'flat' : payload.mode;
+    if (typeof mode !== 'string' || !EXPORT_MODES.has(mode)) {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    let folderName;
+    if (payload.folderName !== undefined && payload.folderName !== null) {
+      if (typeof payload.folderName !== 'string' || payload.folderName.length > MAX_FOLDER_NAME_INPUT) {
+        throw new IpcError('INVALID_PAYLOAD');
+      }
+      folderName = payload.folderName;
+    }
+
+    if (exportBusy) {
+      throw new IpcError('EXPORT_ALREADY_RUNNING');
+    }
+    exportBusy = true;
+    try {
+      const destinationRoot = await resolveOutputDir(payload.destinationGrantId);
+      const reconciliation = await reconcileFromGrants(input);
+
+      let report;
+      try {
+        report = await exportSelectedFiles({ reconciliation, destinationRoot, mode, folderName });
+      } catch (err) {
+        throw new IpcError(err instanceof SorterError ? err.code : 'INTERNAL_ERROR');
+      }
+
+      const metrics = {
+        copied: report.copiedFiles,
+        skippedMissing: report.skippedMissing,
+        renamedFiles: report.collisionsRenamed,
+        renamedShots: report.renamedShots,
+        failed: report.failedFiles,
+        notes: report.notesCount,
+        notesWritten: report.notesWritten,
+        byType: mode === 'by-type',
+        missingSources: reconciliation.missingSources.length
+      };
+      return { result: report, metrics };
+    } finally {
+      exportBusy = false;
+    }
   });
 }
 

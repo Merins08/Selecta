@@ -10,7 +10,7 @@
 <body>
   <main class="card">
     <h1>Selecta v1.0 — Diagnostic Boot</h1>
-    <p class="subtitle">Verifica di IPC, moduli nativi, percorsi autorizzati, scansione, elaborazione e batch.</p>
+    <p class="subtitle">Verifica di IPC, moduli nativi, percorsi autorizzati, scansione, elaborazione, batch e smistamento.</p>
 
     <section class="panel">
       <h2>1. Backend &amp; Moduli Nativi</h2>
@@ -120,7 +120,91 @@
         <pre id="batch-result"></pre>
       </details>
     </section>
+
+    <section class="panel" id="sel-panel">
+      <h2>6. Importa Selezione Cliente &amp; Smista File</h2>
+      <p class="hint">Scegli o trascina ogni elemento sulla sua casella. Gli originali vengono solo copiati: nessun file sorgente viene spostato o eliminato.</p>
+
+      <div class="slots">
+        <div class="slot" data-slot="project" tabindex="-1">
+          <div class="slot-head"><strong>Cartella progetto</strong><span class="slot-sub">contiene .provini</span></div>
+          <div class="slot-body">
+            <button type="button" class="secondary" data-pick="project">Scegli…</button>
+            <span class="slot-value" id="sel-value-project">Nessuna</span>
+          </div>
+        </div>
+
+        <div class="slot" data-slot="selection" tabindex="-1">
+          <div class="slot-head"><strong>File selezione</strong><span class="slot-sub">selezione_*.json del cliente</span></div>
+          <div class="slot-body">
+            <button type="button" class="secondary" data-pick="selection">Scegli…</button>
+            <span class="slot-value" id="sel-value-selection">Nessuno</span>
+          </div>
+        </div>
+
+        <div class="slot" data-slot="sources" tabindex="-1">
+          <div class="slot-head"><strong>Cartelle sorgente</strong><span class="slot-sub">schede SD o dischi con gli originali</span></div>
+          <div class="slot-body">
+            <button type="button" class="secondary" data-pick="sources">Aggiungi…</button>
+            <button type="button" class="secondary" id="sel-clear-sources">Svuota</button>
+            <span class="slot-value" id="sel-value-sources">Nessuna</span>
+          </div>
+        </div>
+
+        <div class="slot" data-slot="destination" tabindex="-1">
+          <div class="slot-head"><strong>Cartella di destinazione</strong><span class="slot-sub">dove creare la cartella della selezione</span></div>
+          <div class="slot-body">
+            <button type="button" class="secondary" data-pick="destination">Scegli…</button>
+            <span class="slot-value" id="sel-value-destination">Nessuna</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <button id="btn-reconcile" type="button" disabled>Verifica Riconciliazione</button>
+        <span id="sel-status" class="badge badge-idle">Scegli progetto, selezione e sorgenti</span>
+      </div>
+
+      <div id="sel-stats" class="stats" aria-live="polite"></div>
+      <ul id="sel-warnings" class="warnings" aria-live="polite"></ul>
+
+      <div id="sel-table-wrap" class="table-wrap" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th class="num">#</th>
+              <th>Scatto</th>
+              <th>Sorgente</th>
+              <th class="num">File</th>
+              <th class="num">Mancanti</th>
+              <th>Nota di ritocco</th>
+            </tr>
+          </thead>
+          <tbody id="sel-body"></tbody>
+        </table>
+      </div>
+      <p id="sel-note" class="hint"></p>
+
+      <div class="row fields">
+        <fieldset class="radios">
+          <legend>Organizzazione dei file</legend>
+          <label><input type="radio" name="sel-mode" value="flat" checked> Cartella unica</label>
+          <label><input type="radio" name="sel-mode" value="by-type"> Dividi RAW / JPG / XMP</label>
+        </fieldset>
+        <label class="field">Nome cartella (facoltativo)
+          <input id="sel-folder-name" type="text" maxlength="120" placeholder="Selezione_<titolo>">
+        </label>
+      </div>
+
+      <div class="row">
+        <button id="btn-export" type="button" disabled>Copia File Originali Selezionati</button>
+      </div>
+
+      <div id="sel-export-stats" class="stats" aria-live="polite"></div>
+      <p id="sel-export-text" class="hint" aria-live="polite"></p>
+    </section>
   </main>
   <script src="app.js" defer></script>
+  <script src="selectionPanel.js" defer></script>
 </body>
 </html>

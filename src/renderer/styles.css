@@ -406,3 +406,79 @@ details {
 details summary {
   cursor: pointer;
 }
+
+.slots {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+
+.slot {
+  padding: 12px 14px;
+  background: #171a1e;
+  border: 2px dashed #3a404a;
+  border-radius: 10px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.slot.dragover {
+  border-color: #3b82f6;
+  background: #16233a;
+}
+
+.slot-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.slot-sub {
+  color: #9aa3ad;
+  font-size: 0.8rem;
+}
+
+.slot-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.slot-value {
+  color: #d0d5db;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.radios {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #2a2e35;
+  border-radius: 8px;
+  color: #d0d5db;
+  font-size: 0.9rem;
+}
+
+.radios legend {
+  padding: 0 6px;
+  color: #9aa3ad;
+  font-size: 0.8rem;
+}
+
+.radios label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+td.note-cell {
+  max-width: 260px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

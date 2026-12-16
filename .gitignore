@@ -1,5 +1,6 @@
 node_modules/
 dist/
+keys/
 build/*.ico
 build/*.png
 tests/fixtures/

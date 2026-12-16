@@ -40,7 +40,13 @@
     INVALID_SETTINGS: 'Valori delle impostazioni non validi.',
     OPEN_FAILED: 'Impossibile aprire la cartella.',
     GALLERY_BUILD_FAILED: 'Le foto sono pronte ma non è stato possibile creare index.html.',
-    INVALID_PAYLOAD: 'Richiesta non valida.'
+    INVALID_PAYLOAD: 'Richiesta non valida.',
+    LICENSE_REQUIRED: 'Per creare nuove gallerie è necessaria una licenza attiva.',
+    LICENSE_EXPIRED: 'La licenza è scaduta da oltre 7 giorni. Inserisci un codice di rinnovo.',
+    INVALID_LICENSE_CODE: 'Il codice di licenza non è valido o la firma non è corretta.',
+    CODE_ALREADY_REDEEMED: 'Questo codice è già stato utilizzato su questo computer.',
+    CLOCK_ROLLBACK_DETECTED: 'La data del computer risulta precedente all’ultimo controllo della licenza.',
+    LICENSE_KEY_NOT_CONFIGURED: 'La chiave pubblica di licenza non è configurata in questa versione di Selecta.'
   };
 
   const WARNING_LABELS = {
@@ -99,6 +105,8 @@
     settings: null,
     recent: [],
     logoPreview: null,
+    licenseStatus: null,
+    licenseReminderDismissed: false,
     create: newCreateState(),
     imp: newImportState()
   };
@@ -236,7 +244,16 @@
     const c = state.create;
     $('create-next-1').disabled = !(hasShots() && !c.scanning && !c.running);
     $('create-add').disabled = c.running;
-    $('create-generate').disabled = c.running || !c.output || !hasShots();
+    const licenseAllowsGeneration = Boolean(state.licenseStatus && state.licenseStatus.canGenerateGallery);
+    $('create-generate').disabled = c.running || !c.output || !hasShots() || !licenseAllowsGeneration;
+    $('create-license-warning').hidden = licenseAllowsGeneration;
+    if (!licenseAllowsGeneration) {
+      $('create-license-warning').textContent = state.licenseStatus && state.licenseStatus.status === 'expired'
+        ? 'Licenza scaduta da oltre 7 giorni: rinnova per creare nuove gallerie. I progetti esistenti e lo smistamento restano disponibili.'
+        : state.licenseStatus && state.licenseStatus.status === 'clock_rollback'
+          ? 'Controlla la data del computer per poter creare nuove gallerie.'
+          : 'Attiva una licenza per creare nuove gallerie.';
+    }
     $('create-pick-output').disabled = c.running;
     $('create-cancel').hidden = !c.running;
     $('create-cancel').disabled = c.jobId === null;
@@ -893,6 +910,86 @@
     renderSettingsForm();
   }
 
+  function licenseSummary(status) {
+    if (!status) return 'Verifica licenza…';
+    if (status.status === 'active') return status.licenseType === 'perpetual' ? 'Licenza perpetua' : 'Licenza Attiva';
+    if (status.status === 'expiring_soon') return `Scade tra ${status.daysRemaining} ${plural(status.daysRemaining, 'giorno', 'giorni')}`;
+    if (status.status === 'grace_period') return `In tolleranza · ${Math.abs(status.daysRemaining)} gg`;
+    if (status.status === 'expired') return 'Licenza Scaduta';
+    if (status.status === 'tampered') return 'Licenza non valida';
+    if (status.status === 'clock_rollback') return 'Verifica data richiesta';
+    return 'Licenza Non Attiva';
+  }
+
+  function renderLicenseStatus() {
+    const status = state.licenseStatus;
+    const badge = $('license-badge');
+    badge.dataset.status = status ? status.status : '';
+    $('license-badge-text').textContent = licenseSummary(status);
+    const modalText = status && status.licensee
+      ? `${status.licensee} · ${licenseSummary(status)}${status.expiresAt ? ` · scadenza ${formatDate(status.expiresAt)}` : ''}`
+      : status && status.status === 'tampered'
+        ? 'I dati locali della licenza non sono leggibili su questo computer. Inserisci un nuovo codice.'
+        : status && status.status === 'clock_rollback'
+          ? 'La data del computer è precedente all’ultimo controllo registrato.'
+          : 'Nessuna licenza attiva. Incolla il codice ricevuto per attivare Selecta.';
+    $('license-modal-status').textContent = modalText;
+
+    const reminder = $('license-reminder');
+    const reminderStatus = status && ['expiring_soon', 'grace_period', 'expired', 'clock_rollback'].includes(status.status);
+    reminder.hidden = !reminderStatus || state.licenseReminderDismissed;
+    if (status && status.status === 'expiring_soon') {
+      $('license-reminder-text').textContent = `La licenza scade tra ${status.daysRemaining} ${plural(status.daysRemaining, 'giorno', 'giorni')}.`;
+    } else if (status && status.status === 'grace_period') {
+      $('license-reminder-text').textContent = `La licenza è scaduta da ${Math.abs(status.daysRemaining)} giorni: inserisci il rinnovo per non interrompere le nuove gallerie.`;
+    } else if (status && status.status === 'expired') {
+      $('license-reminder-text').textContent = 'La licenza è scaduta da oltre 7 giorni. Le nuove gallerie sono bloccate; i progetti esistenti e lo smistamento restano disponibili.';
+    } else if (status && status.status === 'clock_rollback') {
+      $('license-reminder-text').textContent = 'Controlla la data del computer per verificare la licenza.';
+      $('license-renew').hidden = true;
+    }
+    if (!status || status.status !== 'clock_rollback') $('license-renew').hidden = false;
+    updateCreateUi();
+  }
+
+  function openLicenseModal() {
+    $('license-modal').hidden = false;
+    $('license-error').textContent = '';
+    $('license-code').focus();
+  }
+
+  function closeLicenseModal() {
+    $('license-modal').hidden = true;
+  }
+
+  async function refreshLicenseStatus() {
+    try {
+      state.licenseStatus = await api.getLicenseStatus();
+      renderLicenseStatus();
+      if (['unlicensed', 'tampered'].includes(state.licenseStatus.status)) openLicenseModal();
+    } catch (err) {
+      toast(messageFor(err), 'error');
+    }
+  }
+
+  async function activateLicense() {
+    const button = $('license-activate');
+    button.disabled = true;
+    $('license-error').textContent = '';
+    try {
+      state.licenseStatus = await api.activateLicenseCode($('license-code').value.trim());
+      state.licenseReminderDismissed = false;
+      renderLicenseStatus();
+      $('license-code').value = '';
+      closeLicenseModal();
+      toast('Licenza attivata correttamente.', 'ok');
+    } catch (err) {
+      $('license-error').textContent = messageFor(err);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   let saveStatusTimer = null;
   function setSaveStatus(text, isError) {
     const el = $('set-status');
@@ -962,6 +1059,15 @@
   /* ---------- Collegamenti ---------- */
 
   function wireEvents() {
+    $('license-badge').addEventListener('click', openLicenseModal);
+    $('license-renew').addEventListener('click', openLicenseModal);
+    $('license-activate').addEventListener('click', activateLicense);
+    $('license-modal-close').addEventListener('click', closeLicenseModal);
+    $('license-reminder-close').addEventListener('click', () => {
+      state.licenseReminderDismissed = true;
+      renderLicenseStatus();
+    });
+
     for (const item of document.querySelectorAll('.nav-item')) {
       item.addEventListener('click', () => showView(item.dataset.nav));
     }
@@ -1081,6 +1187,7 @@
 
     await refreshSettings();
     await refreshLogoPreview();
+    await refreshLicenseStatus();
 
     try {
       const health = await api.healthCheck();

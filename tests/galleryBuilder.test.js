@@ -210,3 +210,16 @@ test('manifest o input non validi: errori strutturati', async () => {
   });
   assert.throws(() => buildPayload({}), (err) => err instanceof GalleryError);
 });
+
+test('la galleria generata include le protezioni privacy, resta offline e ha JavaScript valido', async () => {
+  const outputRoot = await makeOutputDir();
+  const { indexPath } = await buildClientGallery({ outputRoot, manifest: makeManifest() });
+  const html = await fsp.readFile(indexPath, 'utf8');
+  assert.ok(html.includes('@media print'), 'la stampa deve essere disabilitata');
+  assert.ok(html.includes('-webkit-touch-callout'), 'il menu nativo touch deve essere disabilitato');
+  assert.ok(html.includes("addEventListener('contextmenu'"), 'il menu contestuale deve essere intercettato');
+  assert.ok(html.includes("addEventListener('dragstart'"), 'il trascinamento deve essere intercettato');
+  assert.ok(html.includes('privacy-blurred'), 'deve essere presente la protezione privacy blur');
+  assert.ok(!/https?:\/\//i.test(html), 'il file deve restare indipendente da risorse esterne');
+  assert.doesNotThrow(() => new vm.Script(extractMainScript(html), { filename: 'viewer.js' }));
+});

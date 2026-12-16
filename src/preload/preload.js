@@ -59,6 +59,10 @@ function toSettingsPatch(patch) {
 contextBridge.exposeInMainWorld('selectaApi', {
   healthCheck: () => ipcRenderer.invoke('system:healthCheck'),
 
+  getLicenseStatus: () => ipcRenderer.invoke('license:getStatus'),
+
+  activateLicenseCode: (code) => ipcRenderer.invoke('license:activateCode', { code: String(code) }),
+
   pickFolders: (multi = true) => ipcRenderer.invoke('dialog:pickFolder', { multi: Boolean(multi) }),
 
   pickFile: (kind) => ipcRenderer.invoke('dialog:pickFile', { kind: String(kind) }),

@@ -55,6 +55,12 @@ const CATALOG = {
   INVALID_GRANT: [GRANT_MESSAGE, true],
   INVALID_PATH: [GRANT_MESSAGE, true],
   INVALID_GRANT_KIND: ['L\'elemento scelto non è del tipo richiesto (cartella o file). Selezionalo di nuovo.', true],
+  LICENSE_REQUIRED: ['Per creare nuove gallerie è necessaria una licenza Selecta attiva. Inserisci un codice di attivazione.', true],
+  LICENSE_EXPIRED: ['La licenza è scaduta da oltre 7 giorni. Inserisci un codice di rinnovo per creare nuove gallerie.', true],
+  INVALID_LICENSE_CODE: ['Il codice di licenza non è valido o la firma non è corretta.', true],
+  CODE_ALREADY_REDEEMED: ['Questo codice è già stato utilizzato su questo computer.', true],
+  CLOCK_ROLLBACK_DETECTED: ['La data del computer risulta precedente all’ultimo controllo della licenza. Correggi la data e riavvia Selecta.', true],
+  LICENSE_KEY_NOT_CONFIGURED: ['La chiave pubblica di licenza non è configurata in questa versione di Selecta.', false],
 
   // Selezione cliente e smistamento
   PROJECT_MISMATCH: ['Il file di selezione appartiene a un altro progetto. Controlla di aver scelto il file giusto.', true],

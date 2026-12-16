@@ -19,6 +19,7 @@ const { reconcileSelection, SelectionError } = require('./selectionImporter');
 const { exportSelectedFiles, SorterError } = require('./fileSorter');
 const { uniqueSourceId } = require('./sourceIds');
 const { SettingsManager, SettingsError } = require('./settingsManager');
+const { LicenseManager } = require('./licenseManager');
 
 const MAX_DROPPED_PATHS = 64;
 const MAX_PATH_LENGTH = 4096;
@@ -156,9 +157,10 @@ async function runHealthCheck() {
  *   settingsManager?: import('./settingsManager').SettingsManager
  * }} deps
  */
-function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter, settingsManager }) {
+function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow, ingestAdapter, settingsManager, licenseManager }) {
   const adapter = ingestAdapter || new StandardTreeAdapter();
   const settings = settingsManager || new SettingsManager(app.getPath('userData'));
+  const licenses = licenseManager || new LicenseManager({ userDataPath: app.getPath('userData') });
   let jobBusy = false;
   let exportBusy = false;
   let activeRunner = null;
@@ -178,10 +180,33 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
       } catch (err) {
         const code = err instanceof IpcError ? err.code : SafeLogger.codeOf(err);
         logger.error(op, { durationMs: elapsed(), code });
-        throw new IpcError(err instanceof IpcError ? code : 'INTERNAL_ERROR');
+        const licenseCodes = new Set([
+          'INVALID_LICENSE_CODE',
+          'CODE_ALREADY_REDEEMED',
+          'LICENSE_REQUIRED',
+          'LICENSE_EXPIRED',
+          'CLOCK_ROLLBACK_DETECTED',
+          'LICENSE_KEY_NOT_CONFIGURED'
+        ]);
+        throw new IpcError(err instanceof IpcError || licenseCodes.has(code) ? code : 'INTERNAL_ERROR');
       }
     });
   }
+
+  handle('license:getStatus', 'LICENSE_GET_STATUS', async () => ({
+    result: await licenses.getLicenseStatus(),
+    metrics: {}
+  }));
+
+  handle('license:activateCode', 'LICENSE_ACTIVATE_CODE', async (payload) => {
+    if (!isPlainObject(payload) || typeof payload.code !== 'string') {
+      throw new IpcError('INVALID_PAYLOAD');
+    }
+    return {
+      result: await licenses.activateLicenseCode(payload.code),
+      metrics: {}
+    };
+  });
 
   /**
    * Risolve i grant in sorgenti di scansione: solo directory esistenti;
@@ -748,6 +773,11 @@ function registerIpcHandlers({ ipcMain, dialog, grantRegistry, logger, getWindow
   /* ---------- Generazione galleria ---------- */
 
   handle('job:generateGallery', 'JOB_GENERATE_GALLERY', async (payload) => {
+    const licenseStatus = await licenses.getLicenseStatus();
+    if (licenseStatus.status === 'clock_rollback') throw new IpcError('CLOCK_ROLLBACK_DETECTED');
+    if (!licenseStatus.canGenerateGallery) {
+      throw new IpcError(licenseStatus.status === 'expired' ? 'LICENSE_EXPIRED' : 'LICENSE_REQUIRED');
+    }
     if (!isPlainObject(payload)) {
       throw new IpcError('INVALID_PAYLOAD');
     }

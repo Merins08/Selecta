@@ -39,6 +39,11 @@ code { padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: 
 .nav-item:hover { background: var(--panel-2); color: var(--text); }
 .nav-item.is-active { background: rgba(59, 130, 246, 0.15); color: #bfdbfe; }
 .nav-icon { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.license-badge { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 16px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #15171b; color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.license-badge:hover { border-color: var(--accent); color: var(--text); }
+.license-indicator { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--amber); }
+.license-badge[data-status="active"] .license-indicator, .license-badge[data-status="expiring_soon"] .license-indicator { background: var(--green); }
+.license-badge[data-status="expired"] .license-indicator, .license-badge[data-status="tampered"] .license-indicator, .license-badge[data-status="clock_rollback"] .license-indicator { background: var(--red); }
 .sidebar-foot { margin-top: auto; padding: 8px 12px; color: var(--muted); font-size: 12px; }
 
 /* ---------- Contenuto ---------- */
@@ -101,6 +106,15 @@ code { padding: 1px 6px; border-radius: 4px; background: var(--panel-2); color: 
 .banner { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin: 14px 0; padding: 12px 14px; border-radius: 10px; }
 .banner p { flex: 1 1 260px; }
 .banner-warn { border: 1px solid #5c4513; background: #2c2310; color: #fcd34d; }
+.license-reminder { max-width: 960px; margin: 0 auto 16px; }
+
+.license-overlay { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.72); }
+.license-dialog { position: relative; width: min(100%, 520px); padding: 28px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); box-shadow: 0 20px 70px rgba(0, 0, 0, 0.6); }
+.license-dialog h2 { margin: 0 32px 8px 0; font-size: 20px; }
+.license-dialog .field { margin-top: 18px; }
+.license-dialog textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #111215; color: var(--text); font: 13px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.license-close { position: absolute; top: 12px; right: 14px; width: 32px; height: 32px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 24px; cursor: pointer; }
+.license-close:hover { background: var(--panel-2); color: var(--text); }
 
 /* ---------- Form ---------- */
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }

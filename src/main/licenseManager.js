@@ -5,7 +5,11 @@ const os = require('node:os');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 
-const PUBLIC_KEY_PEM = null;
+const PUBLIC_KEY_PEM = [
+  '-----BEGIN PUBLIC KEY-----',
+  'MCowBQYDK2VwAyEA8hr9gwggn9Cd51COJBCq+RWggIUuc8gGsgtUnfMjVe8=',
+  '-----END PUBLIC KEY-----'
+].join('\n');
 const MACHINE_SALT = 'Selecta-license-machine-binding-v1';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LICENSE_TYPES = new Set(['annual', 'trial', 'perpetual']);
@@ -70,7 +74,7 @@ class LicenseManager {
   constructor(options = {}) {
     if (!options.userDataPath) throw new TypeError('userDataPath obbligatorio');
     this.filePath = path.join(options.userDataPath, 'license.dat');
-    this.publicKey = options.publicKey || PUBLIC_KEY_PEM;
+    this.publicKey = options.publicKey !== undefined ? options.publicKey : PUBLIC_KEY_PEM;
     this.now = options.now || (() => Date.now());
     this.machine = options.machine || os;
   }

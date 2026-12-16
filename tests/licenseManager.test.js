@@ -139,6 +139,7 @@ test('non accetta codici finché la chiave pubblica dell’app non è configurat
   const ctx = await createContext(t);
   const manager = new LicenseManager({
     userDataPath: path.join(ctx.dir, 'without-public-key'),
+    publicKey: null,
     now: () => Date.parse('2026-01-01T12:00:00.000Z')
   });
   await assert.rejects(manager.activateLicenseCode(await ctx.issue(30)), { code: 'LICENSE_KEY_NOT_CONFIGURED' });

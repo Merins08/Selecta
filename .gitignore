@@ -1,7 +1,10 @@
 node_modules/
 dist/
-build/
+build/*.ico
+build/*.png
+tests/fixtures/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
 .tmp_*

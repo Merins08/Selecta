@@ -8,9 +8,12 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "pack:dir": "electron-builder --dir",
     "test:fixtures": "node tests/generateFixtures.js",
-    "test": "node tests/run.js"
+    "test": "node tests/run.js",
+    "build:icons": "node tools/generateBuildIcons.js",
+    "pack:dir": "npm run build:icons && electron-builder --dir",
+    "dist:win": "npm run build:icons && electron-builder --win",
+    "dist:mac": "npm run build:icons && electron-builder --mac"
   },
   "dependencies": {
     "exiftool-vendored": "^30.0.0",
@@ -21,37 +24,48 @@
     "electron-builder": "^26.0.12"
   },
   "build": {
-    "appId": "it.selecta.app",
+    "appId": "it.selecta.desktop",
     "productName": "Selecta",
-    "asar": true,
-    "asarUnpack": [
-      "**/node_modules/sharp/**",
-      "**/node_modules/@img/**",
-      "**/node_modules/exiftool-vendored*/**"
-    ],
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "LICENSES.txt",
-        "to": "LICENSES.txt"
-      }
-    ],
+    "copyright": "Copyright © 2026 Selecta",
     "directories": {
       "output": "dist",
       "buildResources": "build"
     },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!tests/**/*",
+      "!**/*.test.js",
+      "!tools/**/*"
+    ],
+    "extraResources": [
+      { "from": "LICENSES.txt", "to": "LICENSES.txt" },
+      { "from": "build/icon.png", "to": "icon.png" },
+      { "from": "build/icon.ico", "to": "icon.ico" }
+    ],
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/sharp/**/*",
+      "**/node_modules/@img/**/*",
+      "**/node_modules/exiftool-vendored/**/*",
+      "**/node_modules/exiftool-vendored.exe/**/*",
+      "**/node_modules/exiftool-vendored.pl/**/*"
+    ],
+    "npmRebuild": false,
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] }
-      ]
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "dir", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "perMachine": false
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Selecta"
     },
     "mac": {
       "target": [

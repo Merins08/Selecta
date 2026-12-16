@@ -8,6 +8,9 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const LEVELS = new Set(['INFO', 'WARN', 'ERROR']);
 const SAFE_TOKEN = /^[A-Z0-9][A-Z0-9_.:-]{0,63}$/;
 const SAFE_METRIC_KEY = /^[a-z][A-Za-z0-9]{0,31}$/;
+const SAFE_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}(?:[-+][0-9A-Za-z.-]{1,32})?$/;
+// Unica metrica di tipo stringa ammessa, e solo con la forma di un numero di versione.
+const VERSION_METRIC_KEYS = new Set(['appVersion']);
 const MAX_METRICS = 16;
 
 /**
@@ -110,6 +113,9 @@ class SafeLogger {
         out[key] = value;
         count += 1;
       } else if (typeof value === 'number' && Number.isFinite(value)) {
+        out[key] = value;
+        count += 1;
+      } else if (typeof value === 'string' && VERSION_METRIC_KEYS.has(key) && SAFE_VERSION.test(value)) {
         out[key] = value;
         count += 1;
       }

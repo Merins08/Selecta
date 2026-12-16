@@ -178,3 +178,15 @@ progress::-moz-progress-bar { background: var(--accent); }
   .content { padding: 22px 22px 48px; }
   .form-grid, .slots { grid-template-columns: 1fr; }
 }
+
+.banner-error {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  max-width: 960px;
+  margin: 0 auto 16px;
+  border: 1px solid #7f1d1d;
+  background: #2a1215;
+  color: #fecaca;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+}

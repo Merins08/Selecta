@@ -39,9 +39,18 @@
       "!tools/**/*"
     ],
     "extraResources": [
-      { "from": "LICENSES.txt", "to": "LICENSES.txt" },
-      { "from": "build/icon.png", "to": "icon.png" },
-      { "from": "build/icon.ico", "to": "icon.ico" }
+      {
+        "from": "LICENSES.txt",
+        "to": "LICENSES.txt"
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
     ],
     "asar": true,
     "asarUnpack": [
@@ -54,8 +63,18 @@
     "npmRebuild": false,
     "win": {
       "target": [
-        { "target": "nsis", "arch": ["x64"] },
-        { "target": "dir", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
       ],
       "icon": "build/icon.ico"
     },
@@ -68,13 +87,33 @@
       "shortcutName": "Selecta"
     },
     "mac": {
+      "category": "public.app-category.photography",
+      "icon": "build/icon.png",
+      "identity": null,
+      "x64ArchFiles": "**/*",
       "target": [
-        { "target": "dmg", "arch": ["arm64", "x64"] }
-      ],
-      "category": "public.app-category.photography"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ]
     },
     "dmg": {
-      "title": "Selecta ${version}"
+      "title": "Selecta ${version}",
+      "contents": [
+        {
+          "x": 140,
+          "y": 220
+        },
+        {
+          "x": 400,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   }
 }

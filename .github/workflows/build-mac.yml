@@ -1,0 +1,39 @@
+name: Build Selecta macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Scarica codice repository
+        uses: actions/checkout@v4
+
+      - name: Configura Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Installa dipendenze nativi macOS (sharp, exiftool)
+        run: npm ci
+
+      - name: Esegui suite di test su macOS
+        run: npm test
+
+      - name: Compila installer universale DMG
+        run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Carica file DMG scaricabile
+        uses: actions/upload-artifact@v4
+        with:
+          name: Selecta-macOS-DMG
+          path: dist/*.dmg
+          if-no-files-found: error
